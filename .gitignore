@@ -1,0 +1,48 @@
+# Local build artifacts, backups and external content
+bin/
+obj/
+Release/
+ReleaseReview/
+backup/
+AtlasBackups/
+AtlasDownloads/
+AtlasOutput/
+AtlasWorkspaces/
+SatelliteDownloads/
+SatelliteAtlasOutput/
+Assets/AtlasMaps/
+Assets/HazardOverlays/
+Assets/Maps/
+Assets/CustomMaps/
+Assets/Upstream/
+Assets/basement.png
+Assets/ground.png
+Assets/second.png
+Assets/third.png
+__pycache__/
+*.pyc
+*.dll
+*.exe
+*.zip
+*.log
+*.cfg
+*.user
+.vs/
+# Internal preparation files and private test histories
+Publishing/
+
+# Excluded during initial private review
+Assets/
+MapReferences/
+MapSources.tsv
+MapWorkshopCatalog.json
+Tools/
+*.bat
+*.ps1
+*.sha256
+*.7z
+*.pdb
+*.jsonc
+
+# The root build launcher is tracked. Other batch scripts stay local.
+!/Build.bat
