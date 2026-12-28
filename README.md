@@ -8,6 +8,57 @@ Hold **M** to find the right stairwell, check an extract or point out a route to
 
 **Private SPT + Fika raids only.** This plugin can reveal AI positions and facing. Agree on the rules with your group. Never install it in the live EFT client. The host setting governs this plugin's display only.
 
+[中文功能对比与安装说明](#中文说明) · [Installation](#installation)
+
+## How it compares
+
+**Trying to meet a teammate on Reserve?** Hold **M**, look for the arrow and floor number beside their marker, then use **Alt + wheel** to find the stairs. Middle-click the landing to send a native Fika ping. A dashed line on both maps shows your horizontal distance to your latest pin. You can also call out the numbered **100 m grid** square under the cursor.
+
+- **[mpstark’s Dynamic Maps 1.4.1](https://github.com/acidphantasm/SPT-DynamicMaps/releases/tag/1.4.1)** integrates with the inventory map and supports out-of-raid browsing, a minimap, automatic floors, key ownership and wishlist markers. Both mods include Terminal and Icebreaker. This plugin requires Fika and uses an in-raid overlay with Fums’ satellite scans. It adds a separate **K** tutorial route by XTYCHO so **M** stays available for the tape.
+- **[Fums’ Satellite 2.0.2 for SPT 5](https://github.com/MrFums/Satellite/releases/tag/v2.0.2-spt5)** includes all three locations, floor shading and off-floor indicators. It offers a live browser map, loot search and raid replay. Here the map runs inside the game. Install this plugin on participating clients and the raid host, including headless where used. It needs no additional SPT server mod or separate Satellite install.
+
+### What the squad can do
+
+In the two base releases above, we found no equivalent to sending a native Fika ping from the map with a distance line to your latest pin, switching the spectator camera by double-clicking a teammate, or sharing discoveries under the 5 m rule. Third-party add-ons can change what each mod offers.
+
+- **Spectate from the map.** While spectating, double-click an eligible teammate to follow their Fika camera. Fika still decides who you can watch.
+- **Play with enemy markers off.** The raid host can hide live enemies. In this mode a living squad member has to come within **5 m** to discover a body. Landed airdrops also use proximity discovery. Sharing discovery records with joiners requires compatible host rule sync, which is opt-in for joiners.
+- **Check specific locations.** Enable key or special item references in the legend. They show where to look even when an item has already been taken.
+
+| Location | What to look for |
+| --- | --- |
+| Icebreaker | One fixed green flare reference near spawn and seven possible spots. Check the three code boards on decks **−3, +3 and +4**. Read the digits in the raid. |
+| Terminal | Three tool kit references and six possible SZ-1 explosive spots. Check the RUAF body for the armory key, the weapon box on the fallen ATM for the Black Division keycard and the safe after draining the pump station for the pier gate key. Door markers show where to use the keys. |
+| Labyrinth | mpstark’s map labels trap switches. This plugin also reads trap objects in the raid, including trapdoors, barbed wire and firing devices. Markers show positions. Areas of effect and safe paths are outside their scope. |
+| Easter eggs | The optional reference layer can show the relevant in-raid triggers even before you accept the quest. |
+
+<details>
+<summary>Compare all 14 locations · 查看全部地图分层对照</summary>
+
+| Location / 地图 | 蒜头 1.0.0 | mpstark 1.4.1 |
+| --- | ---: | ---: |
+| Customs / 海关 | 6 | 5 |
+| Factory / 工厂 | 4 | 4 |
+| Ground Zero / 中心区 | 5 | 4 |
+| Icebreaker / 破冰船 | 11 | 14 |
+| Interchange / 立交桥 | 4 | 3 |
+| Lighthouse / 灯塔 | 11 | 1 |
+| Reserve / 储备站 | 8 | 2 |
+| Shoreline / 海岸线 | 7 | 4 |
+| Streets of Tarkov / 塔科夫街区 | 8 | 6 |
+| Terminal / 终点站 | 2 | 1 |
+| The Lab / 实验室 | 3 | 3 |
+| The Labyrinth / 迷宫 | 1 | 1 |
+| Tutorial / 新手教程 | 1 | — |
+| Woods / 森林 | 3 | 3 |
+| **Total / 合计** | **74** | **51** |
+
+We counted selectable layers in the base release ZIPs linked above, once per map definition, without add-ons. The tutorial counts as one overview here. The totals cover 14 map entries here and 13 in Dynamic Maps. A dash means no dedicated map entry. Authors split buildings and decks differently. Satellite selects floors by building, so we left it out of the layer totals.
+
+蒜头版有 14 个地图条目，mpstark 版有 13 个。按两个基础安装包的地图配置统计，同一地图的别名合并计算，不含扩展。教程路线总览计一层，横线表示未找到独立教程图。楼层和甲板的划分方式各有不同。Satellite 按建筑选层，因此没有列入层数对比。
+
+</details>
+
 ## Installation
 
 1. Install SPT and a matching Fika client first. The co-op test used SPT 5.0.0 and Fika 3.0.0. The source builds against both 5.0.0 and 5.0.1 dependencies on game build 48982. Compatibility with future 5.0 patches depends on their game, interop and Fika APIs.
@@ -41,6 +92,23 @@ Edit `BepInEx/config/com.suantou.dynamicmaps.cfg` after first launch with the ga
 - Optional Fika rule requests and host replies exchange map and session identifiers, request tokens, visibility rules and discovery records for bodies and airdrops. The host responds to compatible requests. A middle-click pin sends a native Fika ping including position, nickname and color to raid peers by default. Set `[MapPings] ShareViaFika=false` for local pins. No third-party map service, analytics or update check.
 
 ## 中文说明
+
+### 和 mpstark 的 Dynamic Maps、Satellite 有什么区别？
+
+**拿储备站举例。** 队友说“我在你楼上”，你能在箭头旁看到具体楼层。按住 **M**，用 **Alt + 滚轮** 找到对应楼梯，中键点一下楼梯口，队友就能收到 Fika 标点。大小地图上的虚线显示自己到最后一个个人标点的水平直线距离。也可以打开 100 米网格，悬停报格号。
+
+- **[mpstark 的 Dynamic Maps 1.4.1](https://github.com/acidphantasm/SPT-DynamicMaps/releases/tag/1.4.1)** 能在背包地图和局外查图，有小地图、自动切层、钥匙持有状态和愿望单标记。两边都收录了终点站和破冰船。蒜头版用 Fums 的卫星扫描图，储备站分 8 层、灯塔 11 层、终点站 2 层。对方分别为 2、1、1 层，破冰船则是对方 14 层、我们 11 层。教程按 **K** 看 XTYCHO 路线图，**M** 留给录音。[查看逐图对照](#how-it-compares)
+- **[Satellite 2.0.2（SPT 5）](https://github.com/MrFums/Satellite/releases/tag/v2.0.2-spt5)** 也有终点站、破冰船和教程，支持楼层压暗、跨层提示、浏览器查物资和战局回放。蒜头版把导航和组队操作放在游戏内，观战时双击队友图标即可切到 Fika 允许的视角。关闭敌人显示后，存活队员靠近 5 米内才会发现尸体，落地空投也按距离发现。加入者要先与兼容主机同步才能共享发现记录。
+
+核对以上两个基础版时，没找到与地图中键发送 Fika 标点并显示个人测距线、双击切换观战视角、队伍按 5 米规则共享发现记录相同的操作。第三方扩展可能提供额外功能。
+
+**几个容易找错的位置**
+
+- 破冰船标出出生区附近 1 个固定绿弹参考点和 7 个候选点。密码板在甲板 **−3、+3、+4**，当局数字要到现场读。
+- 终点站有 3 个工具组参考点和 6 个 SZ-1 炸药候选点。军械库外的 RUAF 士兵尸体、倒下的 ATM 上的武器箱、泵站排水后的保险箱，分别对应军械库钥匙、黑色军团钥匙卡和码头大门钥匙。钥匙图标指向找钥匙的位置，锁头指向用钥匙的位置。
+- 迷宫里，mpstark 标出了陷阱开关。蒜头版还会读取本局的陷阱门、铁丝网和射击装置等对象，标出位置。图标不表示伤害范围。另有可单独开启的地图彩蛋图层，没接对应任务也可以查看。
+
+### 安装与使用
 
 仅用于私人 SPT + Fika 战局。模组可按主机规则显示 AI 位置和朝向，请先和队友商量好玩法。禁止装入官服客户端。
 
