@@ -265,7 +265,7 @@ public sealed partial class Plugin
         {
             if(!Near(door.Position,out var center,out float distance))continue;
             int targetFloor=door.FloorOverride??FloorAt(door.Position);
-            if(ShowMarkerFloor(targetFloor,floor))candidates.Add((center,FloorContext(door.Name+"\n所需钥匙："+(uiEnglish&&!string.IsNullOrWhiteSpace(door.KeyEnglish)?door.KeyEnglish:door.KeyChinese+"\n"+door.KeyEnglish),targetFloor,actualFloor),distance));
+            if(ShowMarkerFloor(targetFloor,floor))candidates.Add((center,FloorContext(door.Name+"\n所需钥匙："+(uiEnglish?ItemLabel(door.KeyId,string.IsNullOrWhiteSpace(door.KeyEnglish)?door.KeyChinese:door.KeyEnglish):door.KeyChinese+"\n"+door.KeyEnglish),targetFloor,actualFloor),distance));
         }
         foreach(var sample in fullHoveredSamples)
         {

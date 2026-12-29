@@ -1,0 +1,33 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+
+namespace Suantou.DynamicMaps;
+
+public sealed partial class Plugin
+{
+    // Presentation-only localization. Never translate IDs, status comparisons,
+    // map geometry, profile IDs, network payloads, or filter keys.
+    private static bool uiEnglish, uiDictionaryAttempted;
+    private static Dictionary<string,string> uiTranslations=new(StringComparer.Ordinal);
+    private static readonly Dictionary<string,string> uiCache=new(StringComparer.Ordinal);
+    private static Regex? uiPhrases;
+// LOCALIZATION
+    private static readonly Logger log=new(); private class Logger { public void LogInfo(string s)=>Console.WriteLine(s); public void LogWarning(string s)=>throw new Exception(s); }
+    public static void Main(){
+     var cases=JsonSerializer.Deserialize<string[][]>(File.ReadAllText("cases.json"))!;
+     int errors=0;
+     foreach(var c in cases) if(Ui(c[0])!=c[0]||EnglishField(c[1],c[0])!=PlainUiText(c[0]))throw new Exception("ZH "+c[0]);
+     uiEnglish=true;LoadEnglishUi();
+     foreach(var c in cases){
+        string s=c[1]==""?c[0]:EnglishField(c[1],c[0]);
+        string result=Ui(s);
+        if(ContainsChinese(result)||string.IsNullOrWhiteSpace(result)||(c[2]!=""&&result!=c[2])){
+          if(++errors<15)Console.WriteLine(c[0]+" -> "+result+" expected "+c[2]);
+        }
+     }
+     Console.WriteLine($"{cases.Length} bilingual checks, {errors} errors");
+     if(errors!=0) Environment.Exit(1);
+    }
+}

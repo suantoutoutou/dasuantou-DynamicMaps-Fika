@@ -17,7 +17,7 @@ using UObject = UnityEngine.Object;
 
 namespace Suantou.DynamicMaps;
 
-[BepInPlugin(Id, "dasuantou-DynamicMaps", "1.0.0")]
+[BepInPlugin(Id, "dasuantou-DynamicMaps", "1.1.0")]
 [BepInDependency("com.fika.core")]
 [BepInDependency("com.suantou.selfrevive", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed partial class Plugin : BasePlugin
@@ -58,7 +58,7 @@ public sealed partial class Plugin : BasePlugin
         catch(Exception ex){ Log.LogWarning("DynamicMaps: multiplayer policy initialization: "+ex.Message); }
         if (Application.isBatchMode || FikaBackendUtils.IsHeadless)
         {
-            Log.LogInfo("DynamicMaps: headless policy only; no HUD or map assets loaded.");
+            Log.LogInfo("DynamicMaps: 1.1.0 headless policy only; no HUD or map assets loaded.");
             return;
         }
         enabled = Config.Bind("General", "Enabled", true, "Enable map HUD for private SPT/Fika raids; the host rules observer stays active when disabled.");
@@ -132,7 +132,7 @@ public sealed partial class Plugin : BasePlugin
             if (Harmony.GetPatchInfo(update)?.Owners.Contains(Id) != true || Harmony.GetPatchInfo(destroy)?.Owners.Contains(Id) != true)
                 throw new InvalidOperationException("Hook verification failed");
             active = true;
-            Log.LogInfo("DynamicMaps: 1.0.0 Satellite / SPT 5.0.x + Fika / 60 non-default floors with background dimming / protocol 2 (unchanged).");
+            Log.LogInfo("DynamicMaps: 1.1.0 Satellite / SPT 5.0.x + Fika / 60 non-default floors with background dimming / protocol 2 (unchanged).");
             InstallSpectatorHook(harmony);
             InstallMapPingHook(harmony);
             InstallTutorialDriver(harmony);

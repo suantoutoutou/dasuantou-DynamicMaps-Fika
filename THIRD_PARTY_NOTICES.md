@@ -1,6 +1,6 @@
 # Credits and third-party notices · 第三方声明
 
-[Versioned source · 版本源码](https://github.com/suantoutoutou/dasuantou-DynamicMaps-Fika/tree/v1.0.0) · [Project license · 原创代码许可](LICENSE.md)
+[Base version source · 原版源码](https://github.com/suantoutoutou/dasuantou-DynamicMaps-Fika/tree/v1.0.0) · [Project license · 原创代码许可](LICENSE.md)
 
 The Suantou.DynamicMaps License applies only to the original covered code. Third-party materials retain their own licenses. The source repository is the plugin build tree. The separately downloadable player package contains offline map resources.
 

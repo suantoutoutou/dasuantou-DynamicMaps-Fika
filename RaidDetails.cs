@@ -246,8 +246,8 @@ public sealed partial class Plugin
             {
                 if(IsCompleted(q,zone.Condition)||IsCompleted(q,zone.Parent))continue;
                 if(!active.TryGetValue(zone.Zone,out var descriptions))active[zone.Zone]=descriptions=new();
-                string goal=PlainUiText(zone.Text);
-                string title=QuestTitle(def);
+                string goal=GoalLabel(q.Id,zone.Condition,zone.Text);
+                string title=EnglishField("quest/"+q.Id,QuestTitle(def));
                 bool useGoalInLabel=(def.NameSource=="objective"||def.NameSource=="chapter")&&goal.Length>0;
                 var text=title+" · "+(useGoalInLabel?goal:zone.Kind)+(goal.Length>0&&!useGoalInLabel?"\n"+goal:"");
                 if(!descriptions.Contains(text))descriptions.Add(text);
@@ -256,7 +256,7 @@ public sealed partial class Plugin
             {
                 if(IsCompleted(q,item.Condition)||IsCompleted(q,item.Parent))continue;
                 if(!activeItems.TryGetValue(item.Template,out var descriptions))activeItems[item.Template]=descriptions=new();
-                string title=QuestTitle(def),goal=PlainUiText(item.Text),itemName=OpaqueQuestId(item.Name)?"任务物品":PlainUiText(item.Name);
+                string title=EnglishField("quest/"+q.Id,QuestTitle(def)),goal=GoalLabel(q.Id,item.Condition,item.Text),itemName=ItemLabel(item.Template,OpaqueQuestId(item.Name)?"任务物品":item.Name);
                 string text=title+" · 寻找："+itemName+(goal.Length>0?"\n"+goal:"");
                 if(!descriptions.Contains(text))descriptions.Add(text);
             }
@@ -336,6 +336,7 @@ public sealed partial class Plugin
     private static string RequirementItem(string id)
     {
         if(raidMetadata!=null&&raidMetadata.Items.TryGetValue(id,out var itemName))return PlainUiText(itemName);
+        if(uiEnglish&&uiTranslations.TryGetValue("item/"+id,out var translatedItem))return PlainUiText(translatedItem);
         if(keyNames.TryGetValue(id,out var key))return string.IsNullOrWhiteSpace(key.Chinese)?key.English:key.Chinese;
         return OpaqueQuestId(id)?(id.Length>0?"指定物品":""):id;
     }

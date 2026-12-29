@@ -1,0 +1,59 @@
+class Program{
+enum GameStatus{Running,Started,Stopping}
+class AbstractGame {public GameStatus Status;}
+interface IFikaGame {Controller? GameController{get;}}
+record Controller(AbstractGame GameInstance);
+class HeadlessGame:AbstractGame,IFikaGame{ public Controller GameController=>new(this);}
+class CoopGame:AbstractGame,IFikaGame{ public Controller GameController=>new(this);}
+class NetPeer{}
+class FikaServer{public void SendDataToPeer(ref RuleSnapshot m,DeliveryMethod d,NetPeer p){sent=m;}}
+record FikaClient(NetPeer ServerConnection);
+enum DeliveryMethod {ReliableOrdered}
+record RuleCorpse(Vector3 Position,string Identity){public string Tooltip=>Identity;}
+record struct Vector3(float x,float y,float z);
+struct RuleRequest{public int Version,Known;public long Token,Epoch;public string Map;}
+struct RuleSnapshot{public int Version,Offset;public long Token,Epoch;public bool Allow;public string Map;public RuleCorpse[] Bodies;}
+static RuleSnapshot sent;
+static object ruleManager=new FikaServer(),ruleHandler=new();
+static bool ruleRegistered=true,ruleFirstReplyLogged,ruleLastAllow,ruleRemoteAllow,ruleReceived;
+static int RuleProtocol=2,LegacyRuleProtocol=1,RuleBatch=32,RuleDiscoveryLimit=2200,RuleBodyLimit=2048,RuleAirdropLimit=152;
+static long ruleEpoch=777,ruleRemoteEpoch,ruleRequestToken=42;
+static string ruleLocation="bigmap",AirdropWireIdentity="drop";
+static float ruleLastResponse,ruleRequestStarted,ruleNextPoll=1,RuleLeaseSeconds=6;
+static class Time{public static float realtimeSinceStartup=10;}
+record Setting(bool Value);
+static Setting enableHostRuleSync=new(true),allowEnemyMarkers=new(true);
+static Dictionary<NetPeer,float> rulePeerLastRequest=new();
+static List<RuleCorpse> discoveredCorpseSamples=new(),ruleDiscoveryLog=new(),discoveredAirdropSamples=new();
+static bool IsFinite(Vector3 v)=>true;
+static void ResetRuleAirdrops(){}
+static void AddDiscoveredAirdrop(Vector3 p)=>throw new Exception();
+static void AddDiscoveredCorpse(Vector3 p,string s)=>throw new Exception();
+static string PlainUiText(string s)=>s;
+static void InvalidateRuleDisplay(){}
+static void WarnRules(Exception ex)=>throw ex;
+static readonly Logger log=new(); class Logger{public void LogInfo(string s)=>Console.WriteLine(s);}
+// RULES
+static int n;
+static void Check(bool b){if(!b)throw new Exception("failed "+n);n++;}
+static void Main(){
+IFikaGame h=new HeadlessGame{Status=GameStatus.Started};
+Check(h is not CoopGame);Check(RuleRaidStarted(h));Check(RuleRaidStarted(new CoopGame{Status=GameStatus.Started}));
+Check(!RuleRaidStarted(null));Check(!RuleRaidStarted(new HeadlessGame()));Check(!RuleRaidStarted(new HeadlessGame{Status=GameStatus.Stopping}));
+var p=new NetPeer();var req=new RuleRequest{Token=42,Map="other",Version=2,Known=0,Epoch=0};
+OnRuleRequest(req,p);Check(sent.Token==0);req.Map="bigmap";req.Version=3;OnRuleRequest(req,p);Check(sent.Token==0);
+req.Version=2;if(RuleRaidStarted(h))OnRuleRequest(req,p);Check(sent.Token==42&&sent.Allow);
+ruleManager=new FikaClient(p);OnRuleSnapshot(sent,new NetPeer());Check(!ruleReceived);
+var stale=sent;stale.Token=7;OnRuleSnapshot(stale,p);Check(!ruleReceived);
+OnRuleSnapshot(sent,p);Check(ruleReceived&&ruleLastAllow);Check(!ComputeRulesAllowEnemies(17));
+Time.realtimeSinceStartup=18;ruleManager=new FikaServer();allowEnemyMarkers=new(false);req.Token=ruleRequestToken=43;
+OnRuleRequest(req,p);Check(sent.Token==43&&!sent.Allow);ruleManager=new FikaClient(p);OnRuleSnapshot(sent,p);Check(ruleReceived&&!ruleLastAllow&&ruleRequestToken==0);
+Check(ruleRequestStarted==0);
+req.Token=44;OnRuleRequest(req,p);Check(sent.Token==43);
+ruleRequestToken=44;var bad=sent;bad.Token=44;bad.Map="other";OnRuleSnapshot(bad,p);Check(ruleRequestToken==44);
+bad.Map=ruleLocation;bad.Version=1;OnRuleSnapshot(bad,p);Check(ruleRequestToken==44);
+bad.Version=2;bad.Offset=1;OnRuleSnapshot(bad,p);Check(ruleRequestToken==44);
+bad.Offset=0;enableHostRuleSync=new(false);OnRuleSnapshot(bad,p);Check(ruleRequestToken==44);
+enableHostRuleSync=new(true);OnRuleSnapshot(bad,p);Check(ruleRequestToken==0);
+Console.WriteLine(n+" checks passed");
+}}

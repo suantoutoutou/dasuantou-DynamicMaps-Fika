@@ -28,7 +28,7 @@ public sealed partial class Plugin
     private static ConfigEntry<bool> allowEnemyMarkers=null!,enableHostRuleSync=null!;
     private static IFikaNetworkManager? ruleManager;
     private static CoopHandler? ruleHandler;
-    private static bool ruleRegistered, ruleReceived, ruleRemoteAllow, ruleLastAllow, ruleWarned;
+    private static bool ruleFirstReplyLogged, ruleRegistered, ruleReceived, ruleRemoteAllow, ruleLastAllow, ruleWarned;
     private static float syncConfirmUntil, ruleNextWaitLog;
     private static long ruleEpoch, ruleRemoteEpoch, ruleRequestToken;
     private static float ruleRequestStarted, ruleNextPoll, ruleLastResponse, ruleNextDiscovery, ruleNextSlowLog, ruleNextTick, ruleNextBodyIndex, ruleNextPerfSummary;
@@ -133,7 +133,7 @@ public sealed partial class Plugin
     }
     private static void ResetRuleRaid(CoopHandler? handler,string map)
     {
-        ruleHandler=handler;ruleLocation=map;ruleEpoch=NewRuleToken();ruleRemoteEpoch=ruleRequestToken=0;
+        ruleFirstReplyLogged=false;ruleHandler=handler;ruleLocation=map;ruleEpoch=NewRuleToken();ruleRemoteEpoch=ruleRequestToken=0;
         syncConfirmUntil=ruleNextWaitLog=0;
         ruleReceived=ruleRemoteAllow=ruleLastAllow=false;ruleRequestStarted=ruleNextPoll=ruleLastResponse=ruleNextDiscovery=ruleNextSlowLog=ruleNextTick=ruleNextBodyIndex=ruleNextPerfSummary=0;
         rulePerfCount=0;rulePerfTotal=rulePerfMax=0;
@@ -190,6 +190,10 @@ public sealed partial class Plugin
         if(!RulesAreHost)return;
         try{allowEnemyMarkers.Value=!allowEnemyMarkers.Value;ruleLastAllow=allowEnemyMarkers.Value;InvalidateRuleDisplay();log.LogInfo("DynamicMaps: host AllowEnemyMarkers="+allowEnemyMarkers.Value);}catch(Exception ex){WarnRules(ex);}
     }
+    // Fika Headless 2 hosts HeadlessGame, a sibling of CoopGame.
+    // Check the common game state. Authority remains exclusively FikaServer.
+    private static bool RuleRaidStarted(IFikaGame? game)
+        => game?.GameController?.GameInstance?.Status == GameStatus.Started;
     private static void TickMultiplayerRules(CoopHandler handler)
     {
         try
@@ -198,11 +202,15 @@ public sealed partial class Plugin
             var manager=FikaGlobals.NetworkManager;
             if(manager==null){if(ruleManager!=null){ruleManager=null;ruleRegistered=false;ResetRuleRaid(null,"");}return;}
             if(!ReferenceEquals(ruleManager,manager)||!ruleRegistered)AttachRulesManager(manager);
-            if(handler.LocalGameInstance is not CoopGame game||game.Status!=GameStatus.Started){if(ruleHandler==handler)ResetRuleRaid(null,"");return;}
+            if(!RuleRaidStarted(handler.LocalGameInstance)){if(ruleHandler==handler)ResetRuleRaid(null,"");return;}
             var world=Singleton<GameWorld>.Instance;if(world==null)return;
             string nativeMap=world.LocationId??"";if(string.IsNullOrWhiteSpace(nativeMap))nativeMap=handler.MyPlayer?.Location??"";
             string map=nativeMap.Trim().ToLowerInvariant();if(map.Length==0||map.Length>80)return;
-            if(ruleHandler!=handler||ruleLocation!=map)ResetRuleRaid(handler,map);
+            if(ruleHandler!=handler||ruleLocation!=map)
+            {
+                ResetRuleRaid(handler,map);
+                log.LogInfo($"DynamicMaps: rule raid ready; game={handler.LocalGameInstance.GetType().Name}; host={RulesAreHost}; map={map}");
+            }
             bool allowed=ComputeRulesAllowEnemies(now);if(ruleLastAllow!=allowed){ruleLastAllow=allowed;InvalidateRuleDisplay();log.LogInfo("DynamicMaps: effective enemy markers="+allowed+"; host="+RulesAreHost);}
             if(RulesAreHost)
             {
@@ -245,6 +253,11 @@ public sealed partial class Plugin
             var response=new RuleSnapshot{Version=req.Version,Token=req.Token,Epoch=ruleEpoch,Allow=allowEnemyMarkers.Value,Map=ruleLocation,Offset=offset,Bodies=bodies};
             // No broadcast. Only peers explicitly requesting a supported protocol receive it.
             server.SendDataToPeer(ref response,DeliveryMethod.ReliableOrdered,peer);
+            if(!ruleFirstReplyLogged)
+            {
+                ruleFirstReplyLogged=true;
+                log.LogInfo($"DynamicMaps: first policy reply sent; map={ruleLocation}; protocol={req.Version}; allow={response.Allow}");
+            }
         }catch(Exception ex){WarnRules(ex);}
     }
     private static void OnRuleSnapshot(RuleSnapshot msg,NetPeer peer)

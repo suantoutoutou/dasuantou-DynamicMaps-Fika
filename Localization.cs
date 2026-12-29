@@ -48,6 +48,11 @@ public sealed partial class Plugin
         }
         catch(Exception ex){uiEnglish=false;uiTranslations.Clear();uiPhrases=null;log.LogWarning("DynamicMaps: English UI unavailable; Chinese retained: "+ex.Message);}
     }
+    // Names can have identical Chinese spellings. Resolve by ID at display time only.
+    private static string EnglishField(string id,string original)
+        => uiEnglish && uiTranslations.TryGetValue(id,out var localized) ? PlainUiText(localized) : PlainUiText(original);
+    private static string ItemLabel(string id,string original) => EnglishField("item/"+id,original);
+    private static string GoalLabel(string quest,string condition,string original) => EnglishField("goal/"+quest+"/"+condition,original);
     private static string Ui(string value)
     {
         if(!uiEnglish||string.IsNullOrEmpty(value))return value;

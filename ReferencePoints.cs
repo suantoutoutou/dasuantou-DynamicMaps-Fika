@@ -13,7 +13,7 @@ public sealed partial class Plugin
     private static ConfigEntry<bool> showKeySpawns=null!,showSpecialSpawns=null!,showEasterEggs=null!;
     private static readonly Color KeySpawnTint=new(1f,.78f,.35f,1f),SpecialSpawnTint=new(.75f,.63f,1f,1f),EasterEggTint=new(1f,.54f,.86f,1f);
     private static LootReferenceIndex? lootReference;
-    private static readonly Dictionary<string,string> eggZones=new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string,QuestZone> eggZones=new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<MarkerSample> keySpawnSamples=new(),specialSpawnSamples=new(),eggSamples=new();
     private static readonly HashSet<int> seenEggTriggers=new();
     private static bool keySpawnsReady,specialSpawnsReady,loggedReferenceIssue;
@@ -34,7 +34,7 @@ public sealed partial class Plugin
             if(lootReference?.Version!=1)lootReference=null;
             eggZones.Clear();
             if(raidMetadata!=null&&raidMetadata.QuestZones.TryGetValue("66d9cbb67b491f9d5304f6e6",out var quest))
-                foreach(var zone in quest.Zones)if(!string.IsNullOrWhiteSpace(zone.Zone)&&!string.IsNullOrWhiteSpace(zone.Text))eggZones[zone.Zone]=PlainUiText(zone.Text);
+                foreach(var zone in quest.Zones)if(!string.IsNullOrWhiteSpace(zone.Zone)&&!string.IsNullOrWhiteSpace(zone.Text))eggZones[zone.Zone]=zone;
             log.LogInfo($"DynamicMaps: reference loot maps={lootReference?.Maps.Count??0}; easter egg trigger IDs={eggZones.Count}; default off");
         }catch(Exception ex){log.LogWarning("DynamicMaps: optional reference point data: "+ex.Message);}
     }
@@ -57,7 +57,7 @@ public sealed partial class Plugin
                 output.Add(new(p,float.NaN,marker,point.Class=="candidate"?"":point.Pin,color,point.Deck??FloorAt(p),point.Pin+"\n"+point.Note));
                 continue;
             }
-            var names=point.Items.Select(i=>lootReference.Names.TryGetValue(i,out var n)?PlainUiText(n):"未知模板 "+i).Distinct().ToArray();
+            var names=point.Items.Select(i=>lootReference.Names.TryGetValue(i,out var n)?ItemLabel(i,n):"未知模板 "+i).Distinct().ToArray();
             string heading=marker==MarkerKind.KeySpawn?"钥匙/钥匙类物品 · 可能刷新":"特殊任务物品 · 可能刷新";
             if(marker==MarkerKind.SpecialSpawn&&activeAlias.Equals("terminal",StringComparison.OrdinalIgnoreCase))
             {
@@ -99,9 +99,9 @@ public sealed partial class Plugin
                 {
                     if(trigger==null||!seenEggTriggers.Add(trigger.GetInstanceID()))continue;
                     string id=trigger.Id??"";
-                    if(!eggZones.TryGetValue(id,out var detail))
+                    if(!eggZones.TryGetValue(id,out var eggZone))
                     {
-                        var place=trigger.TryCast<PlaceItemTrigger>();if(place==null||!eggZones.TryGetValue(place.TriggerId??"",out detail))continue;
+                        var place=trigger.TryCast<PlaceItemTrigger>();if(place==null||!eggZones.TryGetValue(place.TriggerId??"",out eggZone))continue;
                         id=place.TriggerId??"";
                     }
                     var pos=trigger.transform.position;
@@ -109,7 +109,8 @@ public sealed partial class Plugin
                     var collider=triggerActive?trigger.GetComponent<Collider>():null;if(collider!=null&&collider.enabled&&InMap(collider.bounds.center))pos=collider.bounds.center;
                     if(!InMap(pos))continue;
                     if(eggSamples.Any(s=>HorizontalDistanceSquared(s.Position,pos)<.5f*.5f&&Math.Abs(s.Position.y-pos.y)<1f))continue;
-                    eggSamples.Add(new(pos,float.NaN,MarkerKind.EasterEgg,"",EasterEggTint,FloorAt(pos),"地图彩蛋 · 这是什么梗？\n"+detail+"\n本局原生任务触发点；不要求已接任务"+(triggerActive?"":"\n未激活触发对象 · 位置参考")));
+                    string detail=GoalLabel("66d9cbb67b491f9d5304f6e6",eggZone.Condition,eggZone.Text);
+                eggSamples.Add(new(pos,float.NaN,MarkerKind.EasterEgg,"",EasterEggTint,FloorAt(pos),"地图彩蛋 · 这是什么梗？\n"+detail+"\n本局原生任务触发点；不要求已接任务"+(triggerActive?"":"\n未激活触发对象 · 位置参考")));
                 }catch(Exception ex){if(!loggedReferenceIssue){loggedReferenceIssue=true;log.LogWarning("DynamicMaps: egg trigger skipped: "+ex.Message);}}
             }
             if(eggSamples.Count>0)log.LogInfo($"DynamicMaps: easter eggs map={activeAlias}; pass={scenePasses}; matched={eggSamples.Count}");
