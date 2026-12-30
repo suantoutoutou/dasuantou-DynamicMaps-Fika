@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+  <TargetFramework>net10.0</TargetFramework>
+  <Nullable>enable</Nullable>
+  <MapDll Condition="Exists('Suantou.DynamicMaps.dll')">Suantou.DynamicMaps.dll</MapDll>
+  <MapDll Condition="'$(MapDll)'==''">..\Suantou.DynamicMaps.dll</MapDll>
+  <NuGetAudit>false</NuGetAudit>
+</PropertyGroup>
+<ItemGroup>
+  <Reference Include="Suantou.DynamicMaps" HintPath="$(MapDll)" Private="false"/>
+  <Reference Include="$(GameDir)\BepInEx\core\*.dll" Private="false"/>
+  <Reference Include="$(GameDir)\BepInEx\interop\*.dll" Exclude="$(GameDir)\BepInEx\interop\__Generated.dll" Private="false"/>
+</ItemGroup>
+</Project>
+

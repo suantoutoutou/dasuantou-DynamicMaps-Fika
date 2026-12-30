@@ -1,0 +1,5 @@
+Dynamic Maps 1.2.0 HUD and train update
+DLL SHA256 7f765b2b0f75e4880ea1c163a02040c20ea5c3cb432fbc16f9a94d2d1822264f
+.NET 10, SPT 5.0.1 / Fika.Core 3.0.0 local references. Plugin + consumer builds: 0 errors and warnings.
+Offline checks: 2000 train refreshes, invalid timings, countdown and Labyrinth window, font reuse, 10000 shrinking hierarchies, 8846 API assertions, 3651 localization checks, 22 policy checks and 7 loading simulations.
+Unity objects and timing inputs are simulated. Separate local game sessions on Streets, Lighthouse and Reserve completed with zero scene index errors over 31 passes. Both train maps registered EXFIL_Train without Count lookup warnings. Multiplayer was not tested in this run.

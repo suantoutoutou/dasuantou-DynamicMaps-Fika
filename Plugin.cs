@@ -17,7 +17,7 @@ using UObject = UnityEngine.Object;
 
 namespace Suantou.DynamicMaps;
 
-[BepInPlugin(Id, "dasuantou-DynamicMaps", "1.1.0")]
+[BepInPlugin(Id, "dasuantou-DynamicMaps", "1.2.0")]
 [BepInDependency("com.fika.core")]
 [BepInDependency("com.suantou.selfrevive", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed partial class Plugin : BasePlugin
@@ -58,10 +58,11 @@ public sealed partial class Plugin : BasePlugin
         catch(Exception ex){ Log.LogWarning("DynamicMaps: multiplayer policy initialization: "+ex.Message); }
         if (Application.isBatchMode || FikaBackendUtils.IsHeadless)
         {
-            Log.LogInfo("DynamicMaps: 1.1.0 headless policy only; no HUD or map assets loaded.");
+            Log.LogInfo("DynamicMaps: 1.2.0 headless policy only; no HUD or map assets loaded.");
             return;
         }
         enabled = Config.Bind("General", "Enabled", true, "Enable map HUD for private SPT/Fika raids; the host rules observer stays active when disabled.");
+        apiEnabled = Config.Bind("Integrations","EnableMapApi",true,"Allow local map previews and temporary objective overlays from companion mods.");
         circle = Config.Bind("HUD", "Circle", true, "Circular mask; set false for a rectangular fallback.");
         headingUp = Config.Bind("HUD", "HeadingUp", true, "Rotate map with player view; false keeps source map upright.");
         size = Config.Bind("HUD", "SizeAt1080p", 260f, "Map diameter/side in pixels at 1080p, scaled with screen height.");
@@ -132,7 +133,7 @@ public sealed partial class Plugin : BasePlugin
             if (Harmony.GetPatchInfo(update)?.Owners.Contains(Id) != true || Harmony.GetPatchInfo(destroy)?.Owners.Contains(Id) != true)
                 throw new InvalidOperationException("Hook verification failed");
             active = true;
-            Log.LogInfo("DynamicMaps: 1.1.0 Satellite / SPT 5.0.x + Fika / 60 non-default floors with background dimming / protocol 2 (unchanged).");
+            Log.LogInfo("DynamicMaps: 1.2.0 Satellite / SPT 5.0.x + Fika / 60 non-default floors with background dimming / protocol 2 (unchanged).");
             InstallSpectatorHook(harmony);
             InstallMapPingHook(harmony);
             InstallTutorialDriver(harmony);
@@ -158,9 +159,18 @@ public sealed partial class Plugin : BasePlugin
         catch(Exception ex){log.LogWarning("DynamicMaps: minimap zoom save: "+ex.Message);}
     }
     private static bool Pressed(ConfigEntry<KeyCode> key) => Application.isFocused && key.Value != KeyCode.None && Input.GetKeyDown(key.Value);
-    private static void Hide(bool restoreCursor=true) { ResetExtractionHudPriority(); nextMiniOverlay=0; mapPerfActive=false; EndInteraction(restoreCursor); lastFull=false; if (root != null && root.activeSelf) root.SetActive(false); }
+    private static bool hudHidden;
+    private static void Hide(bool restoreCursor=true)
+    {
+        if(hudHidden&&!lastFull&&inputNode==null&&!cursorReady&&!cursorChanged)return;
+        ResetExtractionHudPriority();nextMiniOverlay=0;mapPerfActive=false;
+        EndInteraction(restoreCursor);lastFull=false;
+        if(root!=null&&root.activeSelf)root.SetActive(false);
+        hudHidden=true;
+    }
     private static void ClearHud()
     {
+        pendingHud?.Dispose();pendingHud=null;
         Hide();
         if (root != null) UObject.Destroy(root);
         if (maskSprite != null) UObject.Destroy(maskSprite);
@@ -231,11 +241,13 @@ public sealed partial class Plugin : BasePlugin
         bool observing=spectator!=null;
         // Explicit local survey only, before map selection so an unknown map can be surveyed.
         if(handler!=null&&!observing&&workshopEnabled.Value&&Pressed(workshopKey)) MaybeCaptureWorkshopTile(map,p.Position);
+        long selectionStart=currentMap==null||activeAlias!=map?PerfStart():0;
         if (!SelectMap(map)) return;
+        RecordMapWork(PerfPart.MapSelection,selectionStart);
         if (Pressed(toggleKey)) visible = !visible;
         var holdKey=RaidFullMapKey(observing);
         bool full = Application.isFocused && holdKey != KeyCode.None && Input.GetKey(holdKey);
-        if (!full) { if(!Application.isFocused && lastFull) cancelFullUntilRelease=true; EndInteraction(); if(Application.isFocused) { suppressUntilRelease=false; cancelFullUntilRelease=false; } }
+        if (!full) { if(!Application.isFocused && lastFull) cancelFullUntilRelease=true; if(lastFull||cursorReady||cursorChanged||inputNode!=null)EndInteraction(); if(Application.isFocused) { suppressUntilRelease=false; cancelFullUntilRelease=false; } }
         if(full && cancelFullUntilRelease) full=false;
         if (!visible && !full) { Hide(); return; }
         if (!full && visible) UpdateMiniControls();
@@ -249,13 +261,30 @@ public sealed partial class Plugin : BasePlugin
         if(!withinMap && (!full || (currentMap!.Factory&&!observing))) { Hide(); return; }
         var actualPosition=pos;
         if(!withinMap) pos=new Vector3(WorldCenter.x,pos.y,WorldCenter.y); // Full map remains browsable; do not draw a false camera marker.
-        bool rebuiltHud=root==null||lastCircle!=circle.Value;
+        bool rebuiltHud=pendingHud!=null||root==null||lastCircle!=circle.Value;
         if (rebuiltHud)
         {
-            if(TutorialSessionActive&&!AllowTutorialHudBuild())return;
-            CreateHud();
+            if(pendingHud==null||root==null||lastCircle!=circle.Value)
+            {
+                if(TutorialSessionActive&&!AllowTutorialHudBuild())return;
+                ClearHud();lastCircle=circle.Value;
+                pendingHud=BuildHud(FloorAt(pos),full).GetEnumerator();
+            }
+            // Never publish a partially constructed HUD. ClearHud cancels on reset or map switch.
+            mapPerfActive=true;
+            long slice=System.Diagnostics.Stopwatch.GetTimestamp();
+            do
+            {
+                long start=PerfStart();
+                if(!pendingHud.MoveNext()){pendingHud.Dispose();pendingHud=null;break;}
+                RecordMapWork(pendingHud.Current,start);
+                // Keep native image decoding and heavy UI stages on separate frames.
+                if(pendingHud.Current is PerfPart.HudHazards or PerfPart.TextureLoad)break;
+            }while(System.Diagnostics.Stopwatch.GetElapsedTime(slice).TotalMilliseconds<2.0);
+            if(pendingHud!=null)return;
         }
         if (root == null) return;
+        hudHidden=false;
         if (!root.activeSelf) root.SetActive(true);
         mapPerfActive=true;
         float pixels = Layout();
@@ -322,6 +351,7 @@ public sealed partial class Plugin : BasePlugin
             UpdateLandmarkHud(factor);
             LayoutGridHud(factor);
             UpdateLegendHud(factor);
+            bridge?.ApplyFocus(fit);
             float fullScale=UpdateFullNavigation(fit,factor,mapPosition,actualFloor,withinMap);
             fullMapRect!.sizeDelta=ImageSize*fullScale;
             fullMapRect.anchoredPosition=fullPan;
@@ -359,13 +389,14 @@ public sealed partial class Plugin : BasePlugin
         if (full != lastFull) { lastFull = full; log.LogInfo("DynamicMaps: full map " + (full ? "opened" : "closed")); }
         if (Pressed(diagnosticKey)) {var actualProjection=Project(actualPosition.x,actualPosition.z);log.LogInfo($"DynamicMaps: map={map}, world=({actualPosition.x:F2},{actualPosition.y:F2},{actualPosition.z:F2}), withinCalibrationMargin={withinMap}, yaw={yaw:F1}, projected=({actualProjection.x:F2},{actualProjection.y:F2}), floor={floor}, range={range:F1}");}
     }
-    private static void CreateDoors(Transform parent, List<DoorSlot> output)
+    private static IEnumerable<PerfPart> CreateDoors(Transform parent, List<DoorSlot> output)
     {
         var tex = GetTexture("lock");
         foreach (var door in currentMap!.Doors)
         {
             Raw("KeyDoor: " + door.Name,parent,tex,Color.white,out var rect);
             output.Add(new DoorSlot{Icon=rect,Floor=door.FloorOverride??FloorAt(door.Position),Position=Project(door.Position.x,door.Position.z)});
+            if((output.Count&7)==0)yield return PerfPart.HudDoors;
         }
     }
     private static void UpdateDoors(List<DoorSlot> markers,int floor,int actualFloor,float scale,float iconSize,float rotation,Vector2? playerPosition=null,float viewWidth=0f)
@@ -380,7 +411,7 @@ public sealed partial class Plugin : BasePlugin
             var position=slot.Position;
             if(show&&playerPosition.HasValue){float radius=viewWidth*.78f;show=(position-playerPosition.Value).sqrMagnitude<=radius*radius;}
             else if(show&&fullPanel!=null)show=Hit(fullPan+position*scale,Vector2.zero,fullPanel.sizeDelta+new Vector2(100f,100f));
-            if (marker.gameObject.activeSelf != show) marker.gameObject.SetActive(show);
+            if (slot.Visible!=show){marker.gameObject.SetActive(show);slot.Visible=show;}
             if (!show) continue;
             float px=iconSize*(targetFloor!=floor?OtherFloorScale:1f);
             marker.sizeDelta=new Vector2(px,px);
@@ -397,12 +428,13 @@ public sealed partial class Plugin : BasePlugin
         float a=deg*Mathf.Deg2Rad, c=Mathf.Cos(a), s=Mathf.Sin(a);
         return new Vector2(v.x*c-v.y*s,v.x*s+v.y*c);
     }
-    private static Texture2D GetTexture(string name)
+    private static Texture2D GetTexture(string name)=>GetTextureBytes(name,null);
+    private static Texture2D GetTextureBytes(string name,byte[]? verified)
     {
         if (textures.TryGetValue(name,out var cached) && cached != null) {if(IsAtlasTextureName(name))atlasCacheHits++;TouchAtlasTexture(name);return cached;}
         bool atlasImage=IsAtlasTextureName(name);if(atlasImage)atlasCacheMisses++;
         long decodeStarted=atlasImage?PerfStart():0;
-        var bytes = File.ReadAllBytes(TexturePath(name));
+        var bytes = verified??File.ReadAllBytes(TexturePath(name));
         var tex = new Texture2D(2,2,TextureFormat.RGBA32,false);
         try
         {
@@ -433,10 +465,11 @@ public sealed partial class Plugin : BasePlugin
         var image=go.AddComponent<RawImage>(); image.texture=tex; image.color=color; image.raycastTarget=false;
         return image;
     }
-    private static void CreateHud()
+    private static IEnumerator<PerfPart>? pendingHud;
+    private static IEnumerable<PerfPart> BuildHud(int initialFloor,bool full)
     {
-        ClearHud(); lastCircle=circle.Value;
         root=RectObject("Suantou.DynamicMaps.HUD",null);
+        root.SetActive(false);
         var canvas=root.AddComponent<Canvas>(); canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=100;
         // No GraphicRaycaster: full map uses manual hit tests and a temporary native input node.
         var clip=RectObject("Clip",root.transform); miniView=clip; panel=clip.GetComponent<RectTransform>();
@@ -452,26 +485,51 @@ public sealed partial class Plugin : BasePlugin
         Raw("Background",clip.transform,Texture2D.whiteTexture,new Color(.075f,.10f,.12f,.96f),out var bg);
         bg.anchorMin=Vector2.zero; bg.anchorMax=Vector2.one; bg.offsetMin=bg.offsetMax=Vector2.zero;
         mapImage=Raw("MapLayer",clip.transform,Texture2D.whiteTexture,Color.white,out var map); mapRect=map;
-        CreateDoors(mapRect,miniDoors);
+        yield return PerfPart.HudBuild;
+        foreach(var part in CreateDoors(mapRect,miniDoors))yield return part;
+        yield return PerfPart.HudDoors;
         Raw("Player",clip.transform,GetTexture("arrow"),Color.white,out var arrow); arrowRect=arrow;
         fullView=RectObject("FullMap",root.transform); fullPanel=Center(fullView);
         fullView.AddComponent<RectMask2D>();
         Raw("Full map viewport background",fullView.transform,Texture2D.whiteTexture,new Color(.075f,.10f,.12f,.96f),out var fullBg);
         fullBg.anchorMin=Vector2.zero; fullBg.anchorMax=Vector2.one; fullBg.offsetMin=fullBg.offsetMax=Vector2.zero;
         fullMapImage=Raw("FullMapLayer",fullView.transform,Texture2D.whiteTexture,Color.white,out var fm); fullMapRect=fm;
-        CreateDoors(fullMapRect,fullDoors);
+        yield return PerfPart.HudBuild;
+        foreach(var part in CreateDoors(fullMapRect,fullDoors))yield return part;
+        yield return PerfPart.HudDoors;
         Raw("FullPlayer",fm.transform,GetTexture("arrow"),Color.white,out var fa); fullArrowRect=fa;
-        CreateInteractionHud();
+        yield return PerfPart.HudBuild;
+        try{uiFont=SharedHudFont();}catch(Exception ex){log.LogWarning("DynamicMaps: font unavailable: "+ex.Message);}
+        yield return PerfPart.HudFont;
+        CreateInteractionHud(0);
+        yield return PerfPart.HudInteraction;
+        CreateInteractionHud(1);
+        yield return PerfPart.HudLabels;
+        CreateInteractionHud(2);
+        yield return PerfPart.HudTooltip;
         CreateHeadingButton();
+        yield return PerfPart.HudHeading;
         CreateNavigationHud();
+        yield return PerfPart.HudNavigation;
         CreateAtlasHud();
+        yield return PerfPart.HudAtlas;
         CreateCrossFloorHud();
+        yield return PerfPart.HudCrossFloor;
         CreateHazardHud();
+        yield return PerfPart.HudHazards;
         CreateBtrStopHud();
-        CreateLegendHud();
+        yield return PerfPart.HudBtrStop;
+        foreach(var part in CreateLegendHud())yield return part;
+        yield return PerfPart.HudLegend;
         CreateLandmarkHud();
+        yield return PerfPart.HudLandmark;
         CreateGridHud();
+        yield return PerfPart.HudGrid;
         fullView.SetActive(false);
+        // Warm the same texture cache before the first marker refresh; re-evaluate
+        // floor, zoom and input on publication in case they changed during staging.
+        GetAtlasTexture(manualFloor==AutoFloor?initialFloor:manualFloor,full);
+        yield return PerfPart.TextureLoad;
         log.LogInfo("DynamicMaps: "+currentMap!.Id+" HUD created; shape="+(lastCircle?"circle":"square"));
     }
     private static void UpdateMiniControls()

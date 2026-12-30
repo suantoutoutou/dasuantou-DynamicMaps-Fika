@@ -15,7 +15,7 @@ public sealed partial class Plugin
     private static double lastMapScanMs;
     private static int gcWindow0,gcWindow1,gcWindow2,lastSceneNodes,lastSceneGc0,lastSceneGc1,lastSceneGc2;
     private static int atlasCacheHits,atlasCacheMisses;
-    private enum PerfPart { Actors, Exits, Switches, Quests, Btr, BtrStops, Transit, Labrys, Labyrinth, MiniOverlay, FullOverlay, TextureLoad, TextureDecode, SceneCache, ReferencePoints }
+    private enum PerfPart { Actors, Exits, Switches, Quests, Btr, BtrStops, Transit, Labrys, Labyrinth, MiniOverlay, FullOverlay, TextureLoad, TextureDecode, SceneCache, ReferencePoints, HudBuild, HudDoors, HudHazards, HudLegend, HudFont, HudInteraction, HudLabels, HudTooltip, HudHeading, HudNavigation, HudAtlas, HudCrossFloor, HudBtrStop, HudLandmark, HudGrid, MapSelection }
     private struct PerfStat
     {
         public int Count;
@@ -61,6 +61,8 @@ public sealed partial class Plugin
         if(started==0)return;
         double ms=System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         perfParts[(int)part].Add(ms);
+        if(ms>=12 && (int)part>=(int)PerfPart.HudBuild)
+            log.LogInfo($"DynamicMaps: startup part={part}; ms={ms:F2}; map={activeAlias}");
         if(ms>slowestPartMs){slowestPart=part;slowestPartMs=ms;}
     }
     private static void RecordMapScan(string name,long started)

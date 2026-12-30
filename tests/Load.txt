@@ -1,0 +1,59 @@
+const int RuleAirdropLimit=152;
+record ConfigEntry<T>(T Value);
+class MarkerSample{} class Corpse{}
+class IFikaNetworkManager {
+ public HashSet<Type> types=new(); public bool fail;
+ public void RegisterPacket<T,P>(Action<T,P> callback){regs++;if(fail&&typeof(T)==typeof(RuleSnapshot))throw new Exception("registration");types.Add(typeof(T));}
+ public void SendData(ref RuleRequest req,DeliveryMethod d,bool broadcast){sends++;}
+}
+class FikaClient:IFikaNetworkManager{public bool Started=true;public object ServerConnection=new();}
+class FikaServer:IFikaNetworkManager{}
+static class FikaGlobals{public static IFikaNetworkManager? NetworkManager;}
+static class Time{public static float realtimeSinceStartup;public static int frameCount;}
+static class FikaBackendUtils{public static bool IsTutorial,IsHeadless,IsSpectator;}
+class Logger{public void LogInfo(string s){}public void LogWarning(string s){warnings++;}public void LogError(string s){throw new Exception(s);}}
+static Logger log=new();
+static void OnRuleRequest(RuleRequest r,NetPeer p){}
+static void OnRuleSnapshot(RuleSnapshot r,NetPeer p){}
+static void ResetRuleAirdrops(){}static void InvalidateRuleDisplay(){}
+static void DiscoverTeamCorpses(CoopHandler h,GameWorld w,float n){scans++;}
+class GameWorld{public string LocationId="laboratory";}
+static class Singleton<T> where T:new(){public static T Instance=new();}
+class Player{public string Location="laboratory";public bool IsYourPlayer=true,IsAI,Downed;public Player HealthController=>this;public bool IsAlive=true;public int NetId;}
+class CoopHandler{public IFikaGame? LocalGameInstance;public Player? MyPlayer;public HashSet<int> ExtractedPlayers=new();public bool ShouldSync=true;}
+static CoopHandler? owner;static bool active=true,TutorialSessionActive,tutorialSafetyLatched,faulted,spectatorView,lastFull;
+static ConfigEntry<bool> enabled=new(true),tutorialEnabled=new(true);
+static float tutorialNextHintProbe;static int tutorialHintFrame;static GameWorld? tutorialWorldHint;static string? currentMap,activeAlias;
+static bool IsTutorialAlias(string? s)=>s=="tutorial";static bool NativeTutorialId(string? s)=>s=="tutorial";
+static void FinishTutorialSession(string s){}static void BeginMapPerfFrame(){}static void FinishMapPerfFrame(long n){}
+static void ResetRaid(CoopHandler h){owner=h;resets++;}static object? inputNode;static bool cursorReady,cursorChanged,mapPerfActive;static float nextMiniOverlay;
+class Root{public bool activeSelf;public void SetActive(bool v)=>activeSelf=v;}static Root? root;
+static void ResetExtractionHudPriority(){hides++;}static void EnsureRaidUiLanguage(){}
+static object? FindActiveSpectator(CoopHandler h)=>null;static void EndInteraction(bool restore=true){}static bool SuppressHudForNativeUi(Player p,bool o)=>false;
+static void RenderRaidHud(params object?[] args){renders++;}static bool TryRollbackAtlas(Exception e)=>false;static void ClearHud(){}
+static int regs,sends,scans,renders,resets,hides,warnings;
+static void Main(){
+allowEnemyMarkers=new(true);
+foreach(string mode in new[]{"host","clientOff","clientNoReply","headless","partialRegistration","persistentFailure","reconnect"}){
+ bool head=mode=="headless";FikaBackendUtils.IsHeadless=head;enableHostRuleSync=new(mode!="clientOff");
+ IFikaNetworkManager manager=mode=="host"||head?new FikaServer():new FikaClient();
+ manager.fail=mode=="partialRegistration"||mode=="persistentFailure"; FikaGlobals.NetworkManager=manager;
+ var h=new CoopHandler(); AbstractGame game=head?new HeadlessGame():new CoopGame();
+ hudHidden=false;regs=sends=scans=renders=resets=hides=warnings=0;
+ void frame(){Time.realtimeSinceStartup=++Time.frameCount/60f;TickMultiplayerRules(h);if(!head){AfterUpdate(h);ObserveTutorialWorld(Singleton<GameWorld>.Instance);}}
+ for(int i=0;i<36000;i++){
+ if(i==600)h.LocalGameInstance=(IFikaGame)game;
+ if(i==1200)h.MyPlayer=new();
+ if(i==18000&&mode=="reconnect")FikaGlobals.NetworkManager=null;
+ if(i==18300&&mode=="reconnect")FikaGlobals.NetworkManager=new FikaClient();
+ if(i==18000&&mode!="persistentFailure")manager.fail=false;
+ frame();}
+ Console.Write($"{mode} loading: reg={regs} warn={warnings} reset={resets} hide={hides} send={sends} scan={scans} hud={renders}");
+ if(regs>60||hides!=(head?0:1))throw new Exception("load budget");if(sends+scans+renders!=0||tutorialWorldHint!=null)throw new Exception("early");
+ game.Status=GameStatus.Started;for(int i=0;i<3600;i++)frame();
+ Console.WriteLine($" | started: registered={ruleRegistered} send={sends} scan={scans} hud={renders}");
+ if(ruleRegistered==(mode=="persistentFailure"))throw new Exception("registration state");if(!head&&renders!=3600)throw new Exception("HUD");
+ if(mode=="clientNoReply"&&sends==0||mode=="clientOff"&&sends!=0||mode=="host"&&scans==0)throw new Exception("control");
+}}
+}
+

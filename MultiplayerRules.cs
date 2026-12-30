@@ -113,16 +113,24 @@ public sealed partial class Plugin
     {
         try{if(!ReferenceEquals(ruleManager,e.NetworkManager))return;rulePeerLastRequest.Remove(e.Peer);if(ruleManager is FikaClient){ruleReceived=false;ruleLastAllow=false;ruleRequestToken=0;ruleNextPoll=0;InvalidateRuleDisplay();}}catch(Exception ex){WarnRules(ex);}
     }
+    private static float registrationDue,registrationDelay;
     private static void AttachRulesManager(IFikaNetworkManager manager)
     {
         if(!ReferenceEquals(ruleManager,manager))
-        {ruleManager=manager;ruleRegistered=false;ruleWarned=false;ResetRuleRaid(null,"");}
-        if(ruleRegistered)return;
+        {registrationDue=registrationDelay=0;ruleManager=manager;ruleRegistered=false;ruleWarned=false;ResetRuleRaid(null,"");}
+        if(ruleRegistered||registrationDue>0&&Time.realtimeSinceStartup<registrationDue)return;
         // Register both packet types on each side, including harmless wrong-direction
         // handlers. Only the actual FikaServer can answer requests; client claims
         // cannot add discoveries or modify the host setting.
-        manager.RegisterPacket<RuleRequest,NetPeer>(OnRuleRequest);
-        manager.RegisterPacket<RuleSnapshot,NetPeer>(OnRuleSnapshot);
+        try {
+            manager.RegisterPacket<RuleRequest,NetPeer>(OnRuleRequest);
+            manager.RegisterPacket<RuleSnapshot,NetPeer>(OnRuleSnapshot);
+        } catch {
+            registrationDelay=Math.Min(30f,Math.Max(1f,registrationDelay*2));
+            registrationDue=Time.realtimeSinceStartup+registrationDelay;
+            throw;
+        }
+        registrationDelay=registrationDue=0;
         ruleRegistered=true;
         log.LogInfo("DynamicMaps: rules packet registration ready; authority="+(manager is FikaServer?"host":"client"));
     }
@@ -202,6 +210,7 @@ public sealed partial class Plugin
             var manager=FikaGlobals.NetworkManager;
             if(manager==null){if(ruleManager!=null){ruleManager=null;ruleRegistered=false;ResetRuleRaid(null,"");}return;}
             if(!ReferenceEquals(ruleManager,manager)||!ruleRegistered)AttachRulesManager(manager);
+            if(!ruleRegistered)return;
             if(!RuleRaidStarted(handler.LocalGameInstance)){if(ruleHandler==handler)ResetRuleRaid(null,"");return;}
             var world=Singleton<GameWorld>.Instance;if(world==null)return;
             string nativeMap=world.LocationId??"";if(string.IsNullOrWhiteSpace(nativeMap))nativeMap=handler.MyPlayer?.Location??"";

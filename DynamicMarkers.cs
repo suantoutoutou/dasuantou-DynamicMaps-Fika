@@ -14,11 +14,15 @@ namespace Suantou.DynamicMaps;
 public sealed partial class Plugin
 {
     private enum MarkerKind { Human, Pmc, Bear, Usec, Scav, Raider, Russian, Civilian, Rogue, BlackDivision, Infected, Boss, Follower, Santa, Corpse, Other, Exit, Transit, Switch, Quest, Btr, BtrStop, MinePoint, Ping, LabyrinthTrap, LabyrinthDoor, KeySpawn, SpecialSpawn, EasterEgg, BuriedBarrel, BuriedCrate, Airdrop }
-    private sealed record MarkerSample(Vector3 Position, float Yaw, MarkerKind Kind, string Name, Color Tint, int? FloorOverride = null, string Tooltip = "", Vector2? Area = null, bool OutsideArtwork = false, int? ActorId = null, int? CorpseId = null, bool OwnPing = false, bool SharedDiscovered = false);
+    private sealed record MarkerSample(Vector3 Position, float Yaw, MarkerKind Kind, string Name, Color Tint, int? FloorOverride = null, string Tooltip = "", Vector2? Area = null, bool OutsideArtwork = false, int? ActorId = null, int? CorpseId = null, bool OwnPing = false, bool SharedDiscovered = false, int? RefTransitId=null);
     private sealed class MarkerSlot
     {
         public RectTransform Root = null!, IconRect = null!, AreaRect = null!;
         public RawImage AreaImage = null!;
+        public bool AreaShown;
+        public string? TextureKey;
+        public Color LastTint=Color.white;
+        public float LastSize;
         public RawImage Icon = null!;
         public Text? Label;
         public FloorBadge? Badge;
@@ -222,12 +226,16 @@ public sealed partial class Plugin
         RefreshLabyrinthDetails(game,me,now);
     }
     private static bool ShowKind(MarkerKind k) => k switch {MarkerKind.Human=>showHumans.Value, MarkerKind.Pmc or MarkerKind.Bear or MarkerKind.Usec=>showPmc.Value, MarkerKind.Scav=>showScav.Value, MarkerKind.Boss=>showBoss.Value, MarkerKind.Follower=>showFollowers.Value, MarkerKind.Santa=>showSanta.Value, MarkerKind.Corpse=>showCorpses.Value, MarkerKind.Other or MarkerKind.Raider or MarkerKind.Russian or MarkerKind.Civilian or MarkerKind.Rogue or MarkerKind.BlackDivision or MarkerKind.Infected=>showOther.Value, MarkerKind.Exit=>showExits.Value,MarkerKind.Transit=>showTransits.Value,MarkerKind.Switch=>showSwitches.Value,MarkerKind.Quest=>showQuests.Value,MarkerKind.Btr=>showBtr.Value,MarkerKind.BtrStop=>showBtrStops.Value,MarkerKind.MinePoint=>showHazards.Value,MarkerKind.Ping=>showMapPings.Value,MarkerKind.LabyrinthTrap=>showLabyrinthTraps.Value,MarkerKind.LabyrinthDoor=>showDoors.Value,MarkerKind.KeySpawn=>showKeySpawns.Value,MarkerKind.SpecialSpawn=>showSpecialSpawns.Value,MarkerKind.EasterEgg=>showEasterEggs.Value,MarkerKind.BuriedBarrel=>showBuriedBarrels.Value,MarkerKind.BuriedCrate=>showBuriedCrates.Value,MarkerKind.Airdrop=>showAirdrops.Value,_=>false};
-    private static MarkerSlot NewSlot(Transform parent)
+    private static MarkerSlot NewSlot(Transform parent,bool full)
     {
         var go=RectObject("Dynamic marker",parent); var slot=new MarkerSlot {Root=Center(go)};
-        slot.AreaImage=Raw("Quest area bounds",go.transform,Texture2D.whiteTexture,new Color(0,0,0,0),out var area);slot.AreaRect=area;area.gameObject.SetActive(false);
+        if(full)
+        {
+            slot.AreaImage=Raw("Quest area bounds",go.transform,Texture2D.whiteTexture,new Color(0,0,0,0),out var area);
+            slot.AreaRect=area;area.gameObject.SetActive(false);
+        }
         slot.Icon=Raw("Icon",go.transform,GetTexture("dot"),Color.white,out var r); slot.IconRect=r;
-        if(uiFont!=null)
+        if(full&&uiFont!=null)
         {
             slot.Label=Label("Marker name",go.transform,13,out _); slot.Label.supportRichText=false;
             // Thin dark outline for light satellite terrain; optional, never disable markers if unavailable.
@@ -246,32 +254,35 @@ public sealed partial class Plugin
         {
             int n=0; float factor=Math.Max(.25f,Screen.height/1080f);
             var samples=TutorialSessionActive?CurrentMapPings():CurrentMapPings().Concat(VisibleAirdropSamples()).Concat(exitSamples).Concat(labyrinthSecretSamples).Concat(labyrinthDoorSamples).Concat(labyrinthTrapSamples).Concat(btrSamples).Concat(btrStopSamples).Concat(ReferenceMinePoints()).Concat(VisibleTransitSamples()).Concat(transitUnlockSamples).Concat(questSamples).Concat(switchSamples).Concat(actorSamples).Concat(VisibleCorpseSamples()).Concat(ReferenceSamples());
+            float miniRadiusSquared=viewWidth*.78f;miniRadiusSquared*=miniRadiusSquared;
             foreach(var sample in samples)
             {
                 if(n>=MaxRenderMarkers)break;
+                // Reject clipped markers before floor resolution and legend/rule checks.
+                if(!full&&sample.OutsideArtwork)continue;
+                var position=Project(sample.Position.x,sample.Position.z);
+                if(!full&&(position-playerPos).sqrMagnitude>miniRadiusSquared)continue;
                 if(!SampleVisible(sample))continue;
                 if(sample.SharedDiscovered&&!InMap(sample.Position))continue;
                 int targetFloor=sample.FloorOverride??FloorAt(sample.Position);
                 if(!ShowMarkerFloor(targetFloor,floor))continue;
                 bool otherViewFloor=targetFloor!=floor;
-                var position=Project(sample.Position.x,sample.Position.z);
-                float radius=viewWidth*.78f;
-                if(!full && (sample.OutsideArtwork||(position-playerPos).sqrMagnitude>radius*radius)) continue;
                 if(full&&fullPanel!=null&&!Hit(fullPan+position*scale,Vector2.zero,fullPanel.sizeDelta+new Vector2(100*factor,100*factor)))continue;
-                if(n==pool.Count) pool.Add(NewSlot(parent));
+                if(n==pool.Count) pool.Add(NewSlot(parent,full));
                 var slot=pool[n++]; if(!slot.Root.gameObject.activeSelf) slot.Root.gameObject.SetActive(true);
                 slot.Root.anchoredPosition=position*scale;
                 if(full)fullHoveredSamples.Add(sample);else miniActorPositions.Add(position*scale);
                 bool showArea=!otherViewFloor&&sample.Area.HasValue&&(full&&sample.Kind==MarkerKind.Quest&&showQuestAreas.Value);
-                slot.AreaRect.gameObject.SetActive(showArea);
+                if(showArea!=slot.AreaShown){slot.AreaRect.gameObject.SetActive(showArea);slot.AreaShown=showArea;}
                 if(showArea){Vector2 a=sample.Area!.Value;slot.AreaRect.sizeDelta=(currentMap!.Rotation is 90 or 270?new Vector2(a.y,a.x):a)*scale;slot.AreaImage.color=new Color(sample.Tint.r,sample.Tint.g,sample.Tint.b,.18f);}
                 bool arrow=float.IsFinite(sample.Yaw)&&(sample.Kind==MarkerKind.Human||(enemyHeading&&IsActorDirectionKind(sample.Kind)));
                 string texture=arrow?"arrow":sample.Kind switch {MarkerKind.Corpse=>"dead",MarkerKind.Exit=>"exit",MarkerKind.Transit=>"transit",MarkerKind.Switch=>"switch",MarkerKind.Quest=>"quest",MarkerKind.Btr=>"btr",MarkerKind.BtrStop=>"btrstop",MarkerKind.MinePoint=>"minepoint",MarkerKind.LabyrinthTrap=>"trap",MarkerKind.LabyrinthDoor=>"lock",MarkerKind.Ping=>"pin",MarkerKind.KeySpawn=>"keyspawn",MarkerKind.SpecialSpawn=>"specialspawn",MarkerKind.EasterEgg=>"easteregg",MarkerKind.BuriedBarrel=>"buriedbarrel",MarkerKind.BuriedCrate=>"buriedcrate",MarkerKind.Airdrop=>"airdrop",_=>"dot"};
-                slot.Icon.texture=GetTexture(texture); slot.Icon.color=sample.Tint;
+                if(slot.TextureKey!=texture){slot.Icon.texture=GetTexture(texture);slot.TextureKey=texture;}
+                if(slot.LastTint!=sample.Tint){slot.Icon.color=sample.Tint;slot.LastTint=sample.Tint;}
                 float px=(sample.Kind==MarkerKind.Btr?28:sample.Kind==MarkerKind.Boss?20:sample.Kind is MarkerKind.Exit or MarkerKind.Transit or MarkerKind.Switch or MarkerKind.Quest or MarkerKind.Ping or MarkerKind.BtrStop or MarkerKind.MinePoint or MarkerKind.LabyrinthTrap or MarkerKind.LabyrinthDoor or MarkerKind.Airdrop?19:15)*factor*(full?1.12f:1f);
                 if(IsReferenceKind(sample.Kind))px=15f*factor;
                 if(otherViewFloor)px*=OtherFloorScale;
-                slot.IconRect.sizeDelta=new Vector2(px,px);
+                if(slot.LastSize!=px){slot.IconRect.sizeDelta=new Vector2(px,px);slot.LastSize=px;}
                 UpdateFloorBadge(ref slot.Badge,slot.Root.transform,targetFloor,floor,actualFloor,px,factor,-mapRotation);
                 slot.IconRect.localRotation=Quaternion.Euler(0,0,arrow?MapHeading(sample.Yaw):-mapRotation);
                 if(full && fullPanel!=null)

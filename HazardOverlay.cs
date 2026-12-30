@@ -30,8 +30,9 @@ public sealed partial class Plugin
             using var doc=JsonDocument.Parse(File.ReadAllText(manifest));var j=doc.RootElement;
             var bounds=j.GetProperty("bounds");var min=Horizontal(bounds.GetProperty("Min"));var max=Horizontal(bounds.GetProperty("Max"));
             if(j.GetProperty("schema").GetInt32()!=1||j.GetProperty("pack").GetString()!=pack.Id||j.GetProperty("rotation").GetSingle()!=pack.Rotation||min!=(pack.MinX,pack.MinZ)||max!=(pack.MaxX,pack.MaxZ))throw new InvalidDataException("Hazard calibration differs from selected pack");
-            if(!Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))).Equals(j.GetProperty("sha256").GetString(),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Hazard overlay checksum mismatch");
-            ValidateAtlasCanvas(pack,file);var tex=GetTexture(Path.Combine(rel,"overlay"));
+            var verified=File.ReadAllBytes(file);
+            if(!Convert.ToHexString(SHA256.HashData(verified)).Equals(j.GetProperty("sha256").GetString(),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Hazard overlay checksum mismatch");
+            ValidateAtlasCanvas(pack,file);var tex=GetTextureBytes(Path.Combine(rel,"overlay"),verified);
             miniHazard=Raw("Reference hazards",mapRect!.transform,tex,Color.white,out var m);
             fullHazard=Raw("Reference hazards",fullMapRect!.transform,tex,Color.white,out var f);
             foreach(var r in new[]{m,f}){r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;r.SetAsFirstSibling();}

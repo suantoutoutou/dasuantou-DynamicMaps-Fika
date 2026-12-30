@@ -43,3 +43,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Streets mine shading
+Shebuka, StreetsOfTarkov-Ground_Level.svg, https://github.com/TarkovTracker/tarkovdata/ . Mine shapes projected to the Atlas and composited with current markers. The adapted Streets hazard overlay retains CC BY-NC-SA 4.0 https://creativecommons.org/licenses/by-nc-sa/4.0/ . See Assets/HazardOverlays/streets_Atlas/Shebuka-LICENSE.md and manifest.json for credits. Satellite scan and point credits above also apply.

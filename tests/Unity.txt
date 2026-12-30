@@ -1,0 +1,43 @@
+namespace Comfort.Common {public static class Singleton<T>{public static bool Instantiated;}}
+namespace EFT {public class GameWorld{}}
+namespace Fika.Core.Main.Utils {public static class FikaBackendUtils{ public static bool IsTutorial;}}
+namespace Fika.Core.Networking {public static class FikaGlobals{public static object? NetworkManager;}}
+namespace BepInEx.Configuration {public record ConfigEntry<T>(T Value);}
+namespace Il2CppInterop.Runtime.InteropTypes.Arrays {public class Il2CppStructArray<T>(T[] value){}}
+namespace UnityEngine {
+public class Object{public static void Destroy(object o){}}
+public record struct Vector3(float x,float y,float z);
+public record struct Vector2(float x,float y){
+public static Vector2 zero=>new(0,0);public static Vector2 one=>new(1,1);
+public static Vector2 operator -(Vector2 a)=>new(-a.x,-a.y);
+public static Vector2 operator +(Vector2 a,Vector2 b)=>new(a.x+b.x,a.y+b.y);
+public static Vector2 operator -(Vector2 a,Vector2 b)=>a+-b;
+public static Vector2 operator *(Vector2 a,float s)=>new(a.x*s,a.y*s);
+public float sqrMagnitude=>x*x+y*y;public float magnitude=>MathF.Sqrt(sqrMagnitude);
+}
+public record struct Color(float r,float g,float b,float a){public static Color white=>new(1,1,1,1);}
+public class GameObject{
+ public RectTransform transform;public bool activeInHierarchy=true;
+ public GameObject(){transform=new(){gameObject=this};}
+ public void SetActive(bool v)=>activeInHierarchy=v;public T AddComponent<T>() where T:new()=>new();
+}
+public class Transform{public GameObject gameObject=null!;}
+public class RectTransform:Transform{public Vector2 sizeDelta,anchoredPosition,anchorMin,anchorMax;public Quaternion localRotation;}
+public struct Quaternion{public static Quaternion Euler(float a,float b,float c)=>default;}
+public class Font{public static Font CreateDynamicFontFromOSFont(string s,int n)=>new();}
+public enum RenderMode{ScreenSpaceOverlay} public class Canvas{public RenderMode renderMode;public int sortingOrder;}
+public enum KeyCode{LeftArrow,RightArrow,UpArrow,DownArrow,Escape}
+public enum TextAnchor{MiddleCenter} public enum TextureFormat{RGBA32} public enum FilterMode{Bilinear} public enum TextureWrapMode{Clamp}
+public class Texture2D(int w,int h,TextureFormat f,bool b){public FilterMode filterMode;public TextureWrapMode wrapMode;public static Texture2D whiteTexture=new(1,1,0,false);}
+public static class ImageConversion{public static bool LoadImage(object x,object y,bool z)=>true;}
+public static class Screen{public static int width=1920,height=1080;}
+public static class Application{public static bool isFocused=true;}
+public static class Time{public static float realtimeSinceStartup;}
+public static class Mathf{public const float Rad2Deg=57.29578f,Deg2Rad=.017453293f;public static float Atan2(float y,float x)=>MathF.Atan2(y,x);public static float Pow(float a,float b)=>MathF.Pow(a,b);public static float Sin(float a)=>MathF.Sin(a);public static float Cos(float a)=>MathF.Cos(a);}
+public static class Input{public static bool GetKeyDown(KeyCode c)=>false;public static Vector2 mousePosition,mouseScrollDelta;public static bool GetMouseButtonDown(int i)=>false;public static bool GetMouseButton(int i)=>false;}
+}
+namespace UnityEngine.UI{
+public class GraphicRaycaster{}public class RectMask2D{}
+public class RawImage{public bool raycastTarget;}
+public class Text{public Font font=null!;public int fontSize,resizeTextMinSize,resizeTextMaxSize;public bool supportRichText,raycastTarget,resizeTextForBestFit;public TextAnchor alignment;public Color color;public string text="";}
+}

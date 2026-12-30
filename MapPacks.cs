@@ -250,7 +250,7 @@ public sealed partial class Plugin
                 int floor=m.TryGetProperty("Level",out var fl)&&fl.ValueKind==JsonValueKind.Number?fl.GetInt32():pack.Floor(p);
                 if(!pack.Levels.Any(l=>l.Level==floor))throw new InvalidDataException("Invalid transit floor");
                 string rule=Str(m,"Hint")??"";
-                transits.Add(new(p,float.NaN,MarkerKind.Transit,TransitLabel(text)+(rule.StartsWith("仅 PMC",StringComparison.Ordinal)?" · PMC":"")+" · 转移点（参考）",TransitTint,floor,TransitLabel(text)+(rule.Length==0?"":"\n"+rule)+"\n静态地图转移点参考；不代表当前可用"));
+                transits.Add(new(p,float.NaN,MarkerKind.Transit,TransitLabel(text)+(rule.StartsWith("仅 PMC",StringComparison.Ordinal)?" · PMC":"")+" · 转移点（参考）",TransitTint,floor,TransitLabel(text)+(rule.Length==0?"":"\n"+rule)+"\n静态地图转移点参考；不代表当前可用",RefTransitId:m.TryGetProperty("TransitId",out var tid)&&tid.ValueKind==JsonValueKind.Number&&tid.TryGetInt32(out int num)?num:null));
             }
             else if(cat.Equals("Switch",StringComparison.OrdinalIgnoreCase))switches.Add(new(p,float.NaN,MarkerKind.Switch,SwitchLabel(text),SwitchTint,pack.Floor(p),SwitchLabel(text)+"\n"+text+"\n社区地图参考位置；未确认实时对象或状态"));
         }

@@ -114,7 +114,7 @@ public sealed partial class Plugin
         lastTooltipContent="";lastTooltipScreenW=lastTooltipScreenH=0;
         controls=track=knob=tooltipRect=tooltipTextRect=autoRect=null;
         floorText=referenceText=selectedFloorText=tooltipText=autoText=null; tooltipView=null; ticks.Clear();
-        if(uiFont!=null) UObject.Destroy(uiFont); uiFont=null;
+        uiFont=null; // SharedHudFont survives map changes.
         interactionFault=false; suppressUntilRelease=false; cancelFullUntilRelease=false; followFullFloor=true;
     }
     private static Text Label(string name,Transform parent,int fontSize,out RectTransform r)
@@ -126,29 +126,39 @@ public sealed partial class Plugin
         t.horizontalOverflow=HorizontalWrapMode.Overflow; t.verticalOverflow=VerticalWrapMode.Overflow;
         return t;
     }
-    private static void CreateInteractionHud()
+    private static void CreateInteractionHud(int stage)
     {
         try
         {
-            uiFont=Font.CreateDynamicFontFromOSFont("Microsoft YaHei",24);
             if(uiFont==null) throw new InvalidOperationException("Map UI font unavailable");
-            var cg=RectObject("Floor controls",fullView!.transform.parent); controls=Center(cg);
-            // Separate sibling canvas objects: full map's RectMask2D must not clip controls or tooltip.
-            Raw("Control background",cg.transform,Texture2D.whiteTexture,new Color(.08f,.11f,.13f,.95f),out var bg);
-            bg.anchorMin=Vector2.zero; bg.anchorMax=Vector2.one; bg.offsetMin=bg.offsetMax=Vector2.zero;
-            Raw("Floor track",cg.transform,Texture2D.whiteTexture,new Color(.40f,.47f,.50f,1),out var tr); track=tr;
-            Raw("Floor thumb",cg.transform,Texture2D.whiteTexture,new Color(1,.82f,.26f,1),out var k); knob=k;
-            floorText=Label("Floor label",cg.transform,20,out _);
-            referenceText=Label("Reference status",cg.transform,15,out _);
-            selectedFloorText=Label("Selected floor name",cg.transform,15,out _);
-            for(int i=0;i<currentMap!.Levels.Length;i++) ticks.Add(Label("Floor tick "+i,cg.transform,15,out _));
-            autoText=Label("Auto floor",cg.transform,17,out var ar); autoRect=ar;
-            var tg=RectObject("Key tooltip",fullView.transform.parent); tooltipView=tg; tooltipRect=Center(tg);
+            if(interactionFault)return;
+            if(stage==0)
+            {
+                var cg=RectObject("Floor controls",fullView!.transform.parent); controls=Center(cg);
+                cg.SetActive(false);
+                // Separate sibling canvas objects: full map's RectMask2D must not clip controls or tooltip.
+                Raw("Control background",cg.transform,Texture2D.whiteTexture,new Color(.08f,.11f,.13f,.95f),out var bg);
+                bg.anchorMin=Vector2.zero; bg.anchorMax=Vector2.one; bg.offsetMin=bg.offsetMax=Vector2.zero;
+                Raw("Floor track",cg.transform,Texture2D.whiteTexture,new Color(.40f,.47f,.50f,1),out var tr); track=tr;
+                Raw("Floor thumb",cg.transform,Texture2D.whiteTexture,new Color(1,.82f,.26f,1),out var k); knob=k;
+                return;
+            }
+            if(stage==1)
+            {
+                var cg=controls!.gameObject;
+                floorText=Label("Floor label",cg.transform,20,out _);
+                referenceText=Label("Reference status",cg.transform,15,out _);
+                selectedFloorText=Label("Selected floor name",cg.transform,15,out _);
+                for(int i=0;i<currentMap!.Levels.Length;i++) ticks.Add(Label("Floor tick "+i,cg.transform,15,out _));
+                autoText=Label("Auto floor",cg.transform,17,out var ar); autoRect=ar;
+                return;
+            }
+            var tg=RectObject("Key tooltip",fullView!.transform.parent); tooltipView=tg; tooltipRect=Center(tg);
             Raw("Tooltip background",tg.transform,Texture2D.whiteTexture,new Color(.045f,.06f,.08f,.98f),out var tb);
             tb.anchorMin=Vector2.zero; tb.anchorMax=Vector2.one; tb.offsetMin=tb.offsetMax=Vector2.zero;
             tooltipText=Label("Key name",tg.transform,19,out var tx); tooltipTextRect=tx;
             tooltipText.alignment=TextAnchor.MiddleLeft;
-            tg.SetActive(false); cg.SetActive(false);
+            tg.SetActive(false);
         }
         catch(Exception ex) { interactionFault=true; if(controls!=null) controls.gameObject.SetActive(false); if(tooltipView!=null) tooltipView.SetActive(false); log.LogWarning("DynamicMaps: full-map controls unavailable: "+ex.Message); }
     }

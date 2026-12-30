@@ -63,6 +63,7 @@ public sealed partial class Plugin
     private static float nextScenePass,nextSceneCountCheck;
     private static bool walkShoreline,walkSecrets,walkLabyrinth,walkBtr,walkStashes,walkHadRootError,sceneCacheWarning;
     private static double walkTotalMs,walkMaxMs;
+    private static int scanCooldown;
     private static int labrysProbeCursor;
     private static float nextLabrysProbe;
     private static IReadOnlyList<T> SceneObjects<T>() where T:Component=>sceneIndex.Get<T>();
@@ -73,7 +74,7 @@ public sealed partial class Plugin
     }
     private static void ResetSceneCache()
     {
-        sceneIndex=new();buildingSceneIndex=null;walkScenes.Clear();walkStack.Clear();walkRoots=null;walkComponents=null;
+        scanCooldown=0;sceneIndex=new();buildingSceneIndex=null;walkScenes.Clear();walkStack.Clear();walkRoots=null;walkComponents=null;
         walkScene=walkRoot=walkNodes=walkErrors=scenePasses=lastSceneCount=0;nextScenePass=nextSceneCountCheck=0;
         walkHadRootError=sceneCacheWarning=false;walkTotalMs=walkMaxMs=0;indexedRoots.Clear();retiredRoots.Clear();currentRoot=null;currentRootId=0;walkNewRoots=walkSkippedRoots=walkComponentsRead=0;walkFull=true;labrysProbeCursor=0;nextLabrysProbe=0;
     }
@@ -170,8 +171,22 @@ public sealed partial class Plugin
                 walkStack[top]=node;return true;
             }
             if(node.Child>=node.ChildCount){walkStack.RemoveAt(top);return true;}
-            int child=node.Child++;walkStack[top]=node;
-            try{var t=node.Transform.GetChild(child);if(t!=null)walkStack.Add(new(t));}catch(Exception ex){SceneCacheWarn(ex);}
+            // Objects can despawn between slices. Rewind by the number removed, with a
+            // non-increasing bound so a busy spawner cannot keep a pass alive forever.
+            try
+            {
+                int live=node.Transform.childCount;
+                if(live<node.ChildCount)
+                {
+                    node.Child=Math.Max(0,node.Child-(node.ChildCount-live));
+                    node.ChildCount=live;
+                }
+                if(node.Child>=live){walkStack.RemoveAt(top);return true;}
+                int child=node.Child++;walkStack[top]=node;
+                var t=node.Transform.GetChild(child);
+                if(t!=null)walkStack.Add(new(t));
+            }
+            catch(Exception ex){walkStack.RemoveAt(top);SceneCacheWarn(ex);}
             return true;
         }
         if(currentRoot!=null){indexedRoots[currentRootId]=currentRoot;currentRoot=null;}
@@ -217,8 +232,9 @@ public sealed partial class Plugin
     {
         // Called only on the active map path, never while F9/Tab/CG suppresses HUD.
         // Do not add work to a frame already occupied by a long plugin update.
-        if(System.Diagnostics.Stopwatch.GetElapsedTime(frameStarted).TotalMilliseconds>4.0)return;
         if(Pressed(refreshSceneCacheKey)&&buildingSceneIndex==null){nextScenePass=now;walkFull=true;}
+        if(scanCooldown>0){scanCooldown--;return;}
+        if(System.Diagnostics.Stopwatch.GetElapsedTime(frameStarted).TotalMilliseconds>2.0)return;
         if(buildingSceneIndex==null&&now>=nextSceneCountCheck)
         {
             nextSceneCountCheck=now+5f;
@@ -237,9 +253,14 @@ public sealed partial class Plugin
             var index=buildingSceneIndex!;
             double budget=Safe(sceneCacheBudget.Value,.75f,.25f,2f);
             if(Time.unscaledDeltaTime>.020f)budget=Math.Min(budget,.25);
-            for(int steps=0;steps<SceneStepsPerSlice;steps++)
+            // A long frame can precede a burst of Unity lifecycle work. Leave more
+            // room for it, without starving the index on sustained low FPS.
+            int stepLimit=Time.unscaledDeltaTime>.040f ? SceneStepsPerSlice/4 : SceneStepsPerSlice;
+            budget=Math.Min(budget,2.25-System.Diagnostics.Stopwatch.GetElapsedTime(frameStarted).TotalMilliseconds);
+            for(int steps=0;steps<stepLimit;steps++)
             {
                 if(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds>=budget)break;
+                if(steps>0&&walkStack.Count==0&&walkRoots==null)break;
                 if(!WalkSceneStep(index,out rootAcquired)){finished=true;break;}
                 if(rootAcquired)break;
             }
@@ -248,6 +269,7 @@ public sealed partial class Plugin
         finally
         {
             double ms=System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if(ms>4)scanCooldown=2;
             walkTotalMs+=ms;walkMaxMs=Math.Max(walkMaxMs,ms);
             if(logMapPerformance.Value){RecordMapScan(rootAcquired?"SceneRoots":"SceneSlice",started);RecordMapWork(PerfPart.SceneCache,started);
                 lastSceneGc0=GC.CollectionCount(0)-gc0;lastSceneGc1=GC.CollectionCount(1)-gc1;lastSceneGc2=GC.CollectionCount(2)-gc2;lastSceneNodes=Math.Max(0,walkNodes-nodesBefore);}

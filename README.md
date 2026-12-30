@@ -1,10 +1,20 @@
 # 蒜头动态地图 · Dynamic Maps for Fika
 
-## 1.1.0
+## 1.2.0 · 地图预览接口与性能优化
 
-English quest and keycard labels now use IDs. Host policy sync supports the common Fika game state on regular and headless hosts. Protocol 2 is unchanged.
+新增公开 API、独立地图窗口、临时钉、范围、只读预览、楼层和路线查询。优化加载时重复 HUD 清理与网络消息注册异常重试。开发者见 API.zh-CN.md 和 examples/QuestMapLink.cs（安装包内为 Developer/QuestMapLink.cs）。普通玩家无需安装示例。只有接入 API 的客户端插件主动请求时才打开独立窗口，本包不含 QuestPreview。
+This release adds a local map API and reduces redundant cleanup and packet registration retries. See API.zh-CN.md. No QuestPreview binaries are included.
 
-任务、目标和钥匙卡按 ID 查找英文。无头端和普通房主共用战局状态检查。无头端仅生成 MultiplayerRules 属正常现象。玩家确认房主已装同版后，可启用 EnableHostRuleSync。
+### 1.2.0 · HUD 初始化和装甲列车修订
+
+游戏启动时预加载共享字体。地图界面和预览共用字体，楼层选择和提示面板分步创建。小地图跳过远处标记和不显示的名称、任务范围控件。灯塔与储备站列车读取到站时间范围，发车时间以游戏提示为准。已保留街区、灯塔和中心区雷区修订。
+The HUD and preview share one preloaded font. Floor controls and tooltips build in stages. The minimap avoids off-screen work and unused labels. Train arrival windows use native settings. Follow in-game announcements for departure.
+
+### 1.2.0 地图修订 / Map revision
+
+- 首次打开时分帧创建界面、门和图例，分开记录各阶段耗时。场景对象减少时重新检查索引，扫描超时后短暂让出更新帧。
+- 街区保留旧版雷区色块与红叉。灯塔通路斜纹区域按点位分布绘制，仅作提醒，不代表触发边界、爆炸半径或安全路线。中心区采用扫描点位，旧图层仍支持原有玩家标注。
+- HUD construction is staged across updates. Scene traversal accounts for disappearing children. Streets combines legacy areas and point markers. The Lighthouse corridor is an approximate visual guide drawn around scanned points. Ground Zero uses scan positions. Shading does not establish trigger limits or safe paths.
 
 **SPT 5.0.x · Fika required · English / 简体中文 · 14 locations / 74 layers**
 
@@ -67,9 +77,9 @@ We counted selectable layers in the base release ZIPs linked above, once per map
 
 ## Installation
 
-1. Install SPT and a matching Fika client first. Version 1.1.0 was built with SPT 5.0.1 and Fika.Core 3.0.0. Live game and multiplayer validation pending. Compatibility with future 5.0 patches depends on their game, interop and Fika APIs.
+1. Install SPT and a matching Fika client first. Version 1.2.0 was built with SPT 5.0.1 and Fika.Core 3.0.0. Tested locally on Streets, Lighthouse and Reserve. Multiplayer testing for this build remains pending. Compatibility with future 5.0 patches depends on their game, interop and Fika APIs.
 2. Close the game. For upgrades, move the old `BepInEx/plugins/Suantou.DynamicMaps` outside the game first. You can keep the config.
-3. Extract **dasuantou-DynamicMaps-1.1.0.zip** to the game root beside `EscapeFromTarkov.exe`. The final path is `BepInEx/plugins/Suantou.DynamicMaps/Suantou.DynamicMaps.dll` with `Assets` next to it. GitHub source archives contain code only. No server mod or separate Satellite download is needed.
+3. Extract **dasuantou-DynamicMaps-1.2.0.zip** to the game root beside `EscapeFromTarkov.exe`. The final path is `BepInEx/plugins/Suantou.DynamicMaps/Suantou.DynamicMaps.dll` with `Assets` next to it. GitHub source archives contain code only. No server mod or separate Satellite download is needed.
 4. Install the same version on participating clients and the actual raid host, including the headless game client where applicable. To uninstall, remove that plugin directory with the game closed.
 
 ## Use in a raid
@@ -124,7 +134,7 @@ Edit `BepInEx/config/com.suantou.dynamicmaps.cfg` after first launch with the ga
 4. 实际战局主机或无头客户端用 AllowEnemyMarkers 决定是否显示敌人。加入者先确认主机安装同版本，再打开 EnableHostRuleSync。未同步或主机关闭时，人物标记仅显示自己、队友和存活队友在 5 米内发现的尸体。
 5. 标点默认通过 Fika 分享位置、昵称和颜色。关闭 ShareViaFika 可仅在本机标点。可选规则同步通过 Fika 与主机交换地图和战局标识、请求序号、显示规则、已发现尸体和空投记录。无站外统计或联网更新检查。
 
-1.1.0 使用 SPT 5.0.1 和 Fika.Core 3.0.0 编译，尚未实机验证。公开版重绘了部分警戒图层，边界和危险区仅供参考。反馈时请附地图、楼层、阵营、主机或加入者身份、版本和截图。共享日志前请遮盖个人信息。
+1.2.0 使用 SPT 5.0.1 和 Fika.Core 3.0.0 编译，已在街区、灯塔和储备站本机实测，多人联机仍待验证。公开版重绘了部分警戒图层，边界和危险区仅供参考。反馈时请附地图、楼层、阵营、主机或加入者身份、版本和截图。共享日志前请遮盖个人信息。
 
 ## Build from source
 

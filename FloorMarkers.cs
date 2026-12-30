@@ -15,6 +15,7 @@ public sealed partial class Plugin
     {
         public RectTransform Icon=null!;
         public FloorBadge? Badge;
+        public bool Visible=true;
         public int Floor;
         public Vector2 Position;
     }

@@ -15,7 +15,7 @@ namespace Suantou.DynamicMaps;
 public sealed class TutorialHudDriver : MonoBehaviour
 {
     public TutorialHudDriver(IntPtr pointer) : base(pointer) { }
-    public void LateUpdate() => Plugin.TickTutorialHud();
+    public void LateUpdate() { Plugin.WarmHudFont(); Plugin.TickTutorialHud(); Plugin.ApiLateUpdate(); }
 }
 
 public sealed partial class Plugin
@@ -45,6 +45,7 @@ public sealed partial class Plugin
         try
         {
             AddComponent<TutorialHudDriver>();
+            bridge=new Bridge();
             log.LogInfo("DynamicMaps: tutorial LateUpdate driver registered; Enabled="+tutorialEnabled.Value+"; key="+tutorialFullMapKey.Value);
         }
         catch(Exception ex){log.LogWarning("DynamicMaps: tutorial driver registration failed: "+ex);return;}

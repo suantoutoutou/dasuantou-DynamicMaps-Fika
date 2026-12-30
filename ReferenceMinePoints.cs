@@ -9,7 +9,7 @@ public sealed partial class Plugin
     // Approximate X/Z from screenshot registration, not a native Claymore transform.
     // Only use the validated reference projection; do not guess a blast radius or create a zone.
     private static bool SupportsGroundZeroPoint(MapPack pack) =>
-        pack.Id.Equals("ground_zero_Atlas",StringComparison.OrdinalIgnoreCase) && pack.Rotation==180f &&
+        !staticHazardTypes.Contains("claymore") && pack.Id.Equals("ground_zero_Atlas",StringComparison.OrdinalIgnoreCase) && pack.Rotation==180f &&
         pack.Aliases.Contains("Sandbox",StringComparer.OrdinalIgnoreCase) &&
         pack.MinX<60.4f && pack.MaxX>60.4f && pack.MinZ<170.6f && pack.MaxZ>170.6f;
     private static IEnumerable<MarkerSample> ReferenceMinePoints()

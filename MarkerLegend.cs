@@ -54,13 +54,27 @@ public sealed partial class Plugin
         text=Label("Action caption",obj.transform,12,out var caption);caption.anchorMin=Vector2.zero;caption.anchorMax=Vector2.one;caption.offsetMin=caption.offsetMax=Vector2.zero;text.supportRichText=false;text.text=Ui(title);
         return rect;
     }
-    private static void CreateLegendHud()
+    private static IEnumerable<PerfPart> CreateLegendHud()
     {
-        if(uiFont==null||fullView==null||legendFault)return;
+        if(uiFont==null||fullView==null||legendFault)yield break;
         GameObject? go=null;
-        try
+        using var work=Rows().GetEnumerator();
+        while(true)
         {
-            go=RectObject("Map marker legend",fullView.transform);legendPanel=Center(go);
+            bool more;
+            try { more=work.MoveNext(); }
+            catch(Exception ex)
+            {
+                if(go!=null)UnityEngine.Object.Destroy(go);ClearLegendHud();legendFault=true;
+                log.LogWarning("DynamicMaps: optional legend unavailable: "+ex.Message);
+                break;
+            }
+            if(!more)break;
+            yield return PerfPart.HudLegend;
+        }
+        IEnumerable<int> Rows()
+        {
+            go=RectObject("Map marker legend",fullView!.transform);legendPanel=Center(go);
             Raw("Legend background",go.transform,Texture2D.whiteTexture,new Color(.045f,.07f,.09f,.91f),out var bg);
             bg.anchorMin=Vector2.zero;bg.anchorMax=Vector2.one;bg.offsetMin=bg.offsetMax=Vector2.zero;
             legendHeaderText=Label("Legend header",go.transform,14,out var head);legendHeaderRect=head;legendHeaderText.alignment=TextAnchor.MiddleLeft;
@@ -69,6 +83,7 @@ public sealed partial class Plugin
             {
                 var rect=CreateLegendAction(go.transform,pair.Item2,out var caption);legendActions.Add(new(pair.Item1,rect,caption));
             }
+            yield return 0;
             foreach(var item in LegendItems())
             {
                 if(item.Filter=="hazards" && item.Texture=="solid"){
@@ -83,12 +98,8 @@ public sealed partial class Plugin
                 t.text=Ui(item.Label);t.horizontalOverflow=uiEnglish?HorizontalWrapMode.Wrap:HorizontalWrapMode.Overflow;
                 if(uiEnglish){t.resizeTextForBestFit=true;t.resizeTextMinSize=8;t.verticalOverflow=VerticalWrapMode.Truncate;}
                 legendSlots.Add(new(item,icon,r,t));
+                if(legendSlots.Count%5==0)yield return legendSlots.Count;
             }
-        }
-        catch(Exception ex)
-        {
-            if(go!=null)UnityEngine.Object.Destroy(go);ClearLegendHud();legendFault=true;
-            log.LogWarning("DynamicMaps: optional legend unavailable: "+ex.Message);
         }
     }
     private static bool OverLegend(Vector2 mouse)=>legendPanel!=null&&legendPanel.gameObject.activeSelf&&Hit(mouse,legendPanel.anchoredPosition,legendPanel.sizeDelta);

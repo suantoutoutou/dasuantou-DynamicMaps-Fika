@@ -1,0 +1,139 @@
+using UnityEngine;
+using UnityEngine.UI;
+using System.Text.Json;
+using System.Buffers.Binary;
+using BepInEx.Configuration;
+namespace Suantou.DynamicMaps;
+public sealed partial class Plugin{
+static string assets="";
+static Font SharedHudFont()=>new();
+static bool active=true,faulted,lastFull,TutorialSessionActive,draggingMap,followFullFloor;
+static ConfigEntry<bool> enabled=new(true),showQuestAreas=new(true),showCrossFloor=new(true);
+static ConfigEntry<float> maxFullZoom=new(12);
+static int selectedFullFloor;
+static float fullZoom=1;
+static Vector2 fullPan;
+static GameObject? root,fullView;
+static RectTransform? fullMapRect;
+static string activeAlias="";
+static string? hudBlockReason;
+class FakePlayer {public bool IsInventoryOpened;public string Location="factory4_day";}
+class Handler {public object LocalGameInstance=new();public FakePlayer MyPlayer=new();}
+static Handler? owner;
+static bool RuleRaidStarted(object? game)=>game!=null;
+static bool allow=true;
+static bool LegendEnabled(string k)=>allow;
+static float Safe(float n,float def,float min,float max)=>n;
+static GameObject RectObject(string s,Transform? t)=>new();
+static RectTransform Center(GameObject o)=>o.transform;
+static RawImage Raw(string s,Transform p,Texture2D tex,Color c,out RectTransform r){r=new GameObject().transform;return new();}
+class Log{public void LogWarning(string s)=>Console.WriteLine(s);}
+static Log log=new();
+static string SwitchLabel(string s)=>s;
+static Color SwitchTint,TransitTint;
+enum MarkerKind{Switch,Transit}
+static bool IsAtlasTextureName(string name)=>name.StartsWith("AtlasMaps");
+static bool uiEnglish;
+static string Ui(string text)=>text;
+static bool IsActive(string s)=>true;
+// SOURCE
+private sealed partial class Bridge {
+ public static int Count=>bridge!.marks.Count;
+ public static int Textures=>pool.Count;
+ public static int LinesCount=>bridge!.segments;
+}
+static int checks;
+static void Test(bool x,[System.Runtime.CompilerServices.CallerLineNumber]int line=0){checks++;if(!x)throw new Exception("failed at "+line+" check "+checks);}
+public static void Main(string[] args){
+ assets=args[0];apiEnabled=new(true);bridge=new Bridge();IMapApi a=bridge;
+ foreach(var dir in Directory.GetDirectories(Path.Combine(assets,"AtlasMaps"))){
+    var p=ReadPack(dir,atlas:true);p.Factory=p.Id=="factory_Atlas";Register(p);
+ }
+ foreach(var pair in JsonSerializer.Deserialize<Dictionary<string,ExitRoute[]>>(File.ReadAllText(Path.Combine(assets,"ExitRoutes.json")))!)exitIndex[pair.Key]=pair.Value;
+ foreach(var pair in JsonSerializer.Deserialize<Dictionary<string,TransitDefinition[]>>(File.ReadAllText(Path.Combine(assets,"TransitDetails.json")))!)transitMetadata[pair.Key]=pair.Value;
+ int layers=0,locations=0,exits=0,transits=0,linked=0,events=0;
+ a.StateChanged+=()=>events++;
+ Test(a.GetMaps().Count==14&&a.FindMap("bad")==null&&!a.IsMainMapOpen);
+ foreach(var map in a.GetMaps()){
+    var floors=a.GetFloors(map.MapId);layers+=floors.Count;
+    foreach(var id in map.LocationIds){
+        locations++;var p=mapPacks[id];currentMap=p;
+        Test(a.FindMap(id.ToUpperInvariant())!.MapId==map.MapId);
+        var travel=a.GetTravelPoints(id);Test(travel.DistinctBy(x=>x.PointId).Count()==travel.Count);
+        foreach(var r in travel){Test(r.SourceLocationId==id&&IsFinite(r.World));if(r.Kind==TravelKind.Extract)exits++;else{transits++;if(r.DestinationLocationId!=null)linked++;}}
+        for(int i=0;i<=10;i++)for(int j=0;j<=10;j++){
+            var uv=new Vector2(i/10f,j/10f);Test(a.TryUVToWorld(id,uv,2,out var pt));
+            Test(a.TryWorldToUV(map.MapId,pt,out var u)&&(u-uv).magnitude<.00001);
+            var real=Project(pt.x,pt.z);Test(Math.Abs((u.x-.5f)*p.Size.x-real.x)<.001&&Math.Abs((u.y-.5f)*p.Size.y-real.y)<.001);
+            Test(a.ResolveFloor(id,pt)==p.Floor(pt));
+        }
+        var center=new Vector3(p.Center.x,0,p.Center.y);
+        using var handle=a.TryOpenMain("qp",id);
+        Test(handle!=null&&a.Current?.ActiveLocationId==id);
+        foreach(var floor in floors){
+            Test(a.TryFocus(id,center,floor.FloorId,2)==FocusResult.Completed);
+            var v=a.Current!;Test(v.FloorId==floor.FloorId);
+            var pin=new PinRequest("qp",id,center,"Target");
+            int before=events;
+            var x=a.TryAddPin(v.ViewId,pin);using var y=a.TryAddPin(v.ViewId,pin with{OwnerId="another"});
+            Test(x!=null&&y!=null&&Bridge.Count==2);x!.Dispose();x.Dispose();Test(Bridge.Count==1&&events==before);
+            Test(a.TryAddPin(v.ViewId,pin with{World=new(float.NaN,3,2)})==null);
+            Test(a.TryAddPin(v.ViewId-1,pin)==null);
+            var c=new Vector2(center.x,center.z);
+            var area=new AreaRequest("qp",id,"test",center,false,[[c,c+new Vector2(1,0),c+new Vector2(0,1)]],floor.FloorId);
+            using var poly=a.TryAddArea(v.ViewId,area);Test(poly!=null&&Bridge.LinesCount==3);
+            using var ring=a.TryAddArea(v.ViewId,area with{RingsXZ=[],RadiusMeters=12});Test(ring!=null&&Bridge.LinesCount==43);
+            var parent=new GameObject().transform;
+            var r=new PreviewRequest("qp",id,parent,360,230,center,FloorId:floor.FloorId);
+            bool ok=false;int stale=0;
+            using var old=a.RequestPreview(r,b=>stale++);
+            using var next=a.RequestPreview(r with{Mode=PreviewMode.Overview,Area=area},b=>ok=b);
+            bridge.Tick();Test(ok&&stale==0&&a.Current!.ViewId==v.ViewId);
+            Test(a.TryAddArea(v.ViewId,area with{RingsXZ=[[c]]})==null);
+        }
+    }
+ }
+ Test(exits==155&&transits==33&&linked==33);
+ Test(layers==74&&locations==16&&Bridge.Count==0&&Bridge.Textures==0);
+ var w=new Vector3(448.62f,-13.27f,65.58f);
+ var h=a.TryOpenMain("qp","Woods",w);var first=a.Current!;Test(h!=null);
+ Test(a.TryFocus("bigmap")==FocusResult.Completed&&a.TryFocus("Woods")==FocusResult.Completed);
+ Test(a.TryAddPin(first.ViewId,new("qp","Woods",w,"old"))==null);
+ h!.Dispose();h.Dispose();Test(a.Current==null&&Bridge.Textures==0);
+ root=fullView=new();lastFull=true;fullMapRect=new GameObject().transform;owner=new();activeAlias="factory4_day";currentMap=mapPacks[activeAlias];bridge.Tick();
+ var view=a.Current!;Test(view.InRaid&&a.TryOpenMain("test","Woods")==null);
+ Test(a.TryFocus("factory4_night")==FocusResult.Rejected);
+ Test(a.TryAddPin(view.ViewId,new("qp","factory4_night",new(1,1,1),"wrong"))==null);
+ Test(a.TryFocus("factory4_day",new(1,1,1),0,2)==FocusResult.Accepted);
+ bridge.ApplyFocus(2);bridge.Tick();Test(fullZoom==2);
+ using var valid=a.TryAddPin(a.Current!.ViewId,new("qp","factory4_day",new(1,1,1),"ok"));
+ Test(valid!=null);allow=false;bridge.Tick();Test(a.Current==null&&Bridge.Count==0);allow=true;bridge.Tick();Test(a.Current!.ViewId!=view.ViewId);
+ lastFull=false;bridge.Tick();Test(a.Current==null&&!a.IsMainMapOpen);
+ owner.MyPlayer.IsInventoryOpened=true;
+ Test(a.TryOpenMain("qp","factory4_night")==null);
+ var inventory=a.TryOpenMain("qp","factory4_day");Test(inventory!=null&&a.Current!.InRaid);
+ Test(a.TryFocus("Woods")==FocusResult.Rejected);
+ owner.MyPlayer.IsInventoryOpened=false;bridge.Tick();Test(a.Current==null&&Bridge.Textures==0);
+ owner=null;currentMap=null;
+ var another=a.TryOpenMain("qp","Woods",w);inventory!.Dispose();Test(a.Current!=null);
+ var token=a.Current!.ViewId;
+ Test(a.TryAddPin(token,new("x","Woods",w,"test"))!=null);
+ Test(a.TryFocus("Woods",w,a.Current.FloorId,3)==FocusResult.Completed&&a.Current.ViewId==token);
+ apiEnabled=new(false);bridge.Tick();Test(!a.IsReady&&a.Current==null&&Bridge.Count==0&&Bridge.Textures==0);
+ apiEnabled=new(true);bridge.Tick();Test(a.IsReady);
+ Test(a.TryOpenMain("qp","Woods",w,999)==null&&a.TryOpenMain("qp","Woods",w,null,float.NaN)==null);
+ int calls=0;var par=new GameObject();var req=new PreviewRequest("qp","Woods",par.transform,200,180,w);
+ var cancelled=a.RequestPreview(req,b=>calls++);cancelled!.Dispose();bridge.Tick();Test(calls==0);
+ var failed=a.RequestPreview(req,b=>calls+=b?100:1);par.SetActive(false);bridge.Tick();Test(calls==1&&Bridge.Textures==0);
+ Test(!Task.Run(()=>a.IsReady).Result);
+ Test(a.GetTravelPoints("bigmap").Any(x=>x.DestinationLocationId=="RezervBase"));
+ Test(a.GetTravelPoints("Woods").Any(x=>x.RequiresCoop==true));
+ using(var client=QuestPreview.Integration.QuestMapLink.Show("Woods",w,"ZB-014")){
+    Test(client!=null&&Bridge.Count==1);
+    Test(a.TryFocus("bigmap")==FocusResult.Completed&&Bridge.Count==0);
+    Test(a.TryFocus("Woods",w)==FocusResult.Completed&&Bridge.Count==1);
+    bool loaded=false;client!.Preview(new GameObject().transform,x=>loaded=x);bridge.Tick();Test(loaded);
+ }
+ Test(Bridge.Count==0&&Bridge.Textures==0&&!a.IsMainMapOpen);
+ Console.WriteLine($"PASS checks={checks} layers={layers} aliases={locations} exits={exits} transits={transits} destinations={linked} events={events}");
+}}
